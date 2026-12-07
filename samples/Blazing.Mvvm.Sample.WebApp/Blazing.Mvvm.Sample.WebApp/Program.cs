@@ -32,7 +32,10 @@ var app = builder.Build();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
+#if !NET11_0_OR_GREATER
+    // ASP.NET Core 11 makes this obsolete (ASPDEPR011): the IDE launches WebAssembly debugging directly
     app.UseWebAssemblyDebugging();
+#endif
 }
 else
 {

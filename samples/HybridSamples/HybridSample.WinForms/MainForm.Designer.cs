@@ -10,31 +10,6 @@ namespace HybridSample.WinForms
         private System.ComponentModel.IContainer components = null;
 
         /// <summary>
-        /// The BlazorWebView control.
-        /// </summary>
-        private BlazorWebView blazorWebView1;
-
-        /// <summary>
-        /// The navigation panel.
-        /// </summary>
-        private Panel navigationPanel;
-
-        /// <summary>
-        /// The main content panel.
-        /// </summary>
-        private Panel contentPanel;
-
-        /// <summary>
-        /// The status label.
-        /// </summary>
-        private Label statusLabel;
-
-        /// <summary>
-        /// Splitter control to allow resizing between navigation and content.
-        /// </summary>
-        private Splitter splitter1;
-
-        /// <summary>
         ///  Clean up any resources being used.
         /// </summary>
         /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
@@ -156,5 +131,30 @@ namespace HybridSample.WinForms
         }
 
         #endregion
+
+        /// <summary>
+        /// The BlazorWebView control.
+        /// </summary>
+        private BlazorWebView blazorWebView1;
+
+        /// <summary>
+        /// The navigation panel.
+        /// </summary>
+        private Panel navigationPanel;
+
+        /// <summary>
+        /// The main content panel.
+        /// </summary>
+        private Panel contentPanel;
+
+        /// <summary>
+        /// The status label.
+        /// </summary>
+        private Label statusLabel;
+
+        /// <summary>
+        /// Splitter control to allow resizing between navigation and content.
+        /// </summary>
+        private Splitter splitter1;
     }
 }

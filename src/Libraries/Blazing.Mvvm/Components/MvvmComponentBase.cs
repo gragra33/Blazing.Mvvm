@@ -272,13 +272,11 @@ public abstract class MvvmComponentBase<TViewModel> : ComponentBase, IView<TView
     /// <remarks>
     /// The request scope ends with the response in those modes, so the container can dispose a transient ViewModel without
     /// leaking it, and in the order its scoped dependencies need: the renderer is a scoped service created before them, so a
-    /// ViewModel the component owned would otherwise be disposed after them. Before .NET 9 the render mode is not exposed, so
-    /// the component owns its ViewModel in every mode.
+    /// ViewModel the component owned would otherwise be disposed after them.
     /// </remarks>
     /// <returns><see langword="true"/> if the renderer reports that it is not interactive; otherwise, <see langword="false"/>.</returns>
     private bool IsStaticRendering()
     {
-#if NET9_0_OR_GREATER
         try
         {
             return !RendererInfo.IsInteractive;
@@ -289,9 +287,6 @@ public abstract class MvvmComponentBase<TViewModel> : ComponentBase, IView<TView
             // derives from Exception directly. Such a renderer is treated as interactive, so the component keeps owning its ViewModel
             return false;
         }
-#else
-        return false;
-#endif
     }
 
     /// <summary>

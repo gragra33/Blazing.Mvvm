@@ -1,0 +1,23 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!--
+    bunit for net10.0 requires ASP.NET Core 10.0.13 or later, so the tests run on the latest .NET 10 servicing release.
+    A lower pin gives NU1109. The library keeps the lower minimum versions in src/Directory.Packages.props, so its
+    package does not force consumers onto a newer ASP.NET Core version.
+
+    The conditions are on the ItemGroups, which MSBuild evaluates after TargetFramework is set.
+  -->
+  <ItemGroup Condition="$(TargetFramework.StartsWith('net10.0'))">
+    <PackageVersion Update="Microsoft.AspNetCore.Components.Web" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.AspNetCore.Components.Authorization" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.Extensions.Logging" Version="10.0.15" />
+    <PackageVersion Update="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+  </ItemGroup>
+</Project>

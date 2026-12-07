@@ -626,11 +626,11 @@ namespace TestNamespace
     {
         // The intermediate class is compiled into a separate assembly, so the analyzer sees it as metadata with no source.
         // Its body cannot be inspected, so a base call landing on it counts even when it hides the base method.
-        var references = await AnalyzerTestReferenceAssemblies.Net80.ResolveAsync(LanguageNames.CSharp, CancellationToken.None);
+        var references = await AnalyzerTestReferenceAssemblies.Net100.ResolveAsync(LanguageNames.CSharp, TestContext.Current.CancellationToken);
         var library = CSharpCompilation.Create(
             "IntermediateViews",
             [
-                CSharpSyntaxTree.ParseText(TestCode.BlazingMvvmStubs),
+                CSharpSyntaxTree.ParseText(TestCode.BlazingMvvmStubs, cancellationToken: TestContext.Current.CancellationToken),
                 CSharpSyntaxTree.ParseText(@"
 namespace Library
 {
@@ -642,17 +642,17 @@ namespace Library
     {
         " + intermediateMethod + @"
     }
-}")
+}", cancellationToken: TestContext.Current.CancellationToken)
             ],
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var image = new MemoryStream();
-        var emitResult = library.Emit(image);
+        var emitResult = library.Emit(image, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(emitResult.Success, string.Join(Environment.NewLine, emitResult.Diagnostics));
 
         var test = new CSharpAnalyzerTest<ViewDisposalBypassAnalyzer, DefaultVerifier>
         {
-            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net80,
+            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net100,
             TestCode = @"
 using System;
 
@@ -666,7 +666,7 @@ namespace TestNamespace
         };
         test.TestState.AdditionalReferences.Add(MetadataReference.CreateFromImage(image.ToArray()));
 
-        await test.RunAsync();
+        await test.RunAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -730,7 +730,7 @@ namespace TestNamespace
     {
         var test = new Microsoft.CodeAnalysis.CSharp.Testing.CSharpAnalyzerTest<ViewDisposalBypassAnalyzer, DefaultVerifier>
         {
-            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net80,
+            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net100,
             TestCode = @"
 using System;
 
@@ -742,7 +742,7 @@ public class Plain : IDisposable
 }"
         };
 
-        await test.RunAsync();
+        await test.RunAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -1281,6 +1281,447 @@ namespace TestNamespace
 
     public class MyView : MyViewBase, IDisposable
     {
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        await VerifyCS.VerifyAnalyzerAsync(test);
+    }
+
+    [Fact]
+    public async Task IntermediateNamedArgumentBindingToOverloadCallingBase_NoDiagnostic()
+    {
+        // base.Dispose(disposing: disposing) binds to Dispose(bool, int), because Dispose(bool) has no parameter named disposing
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        protected new void Dispose(bool ignored) { }
+
+        protected void Dispose(bool disposing, int unused = 0) => base.Dispose(disposing);
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(disposing: disposing);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.Dispose() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        await VerifyCS.VerifyAnalyzerAsync(test);
+    }
+
+    [Fact]
+    public async Task IntermediateNamedArgumentBindingToOverloadSkippingBase_ReportsDiagnostic()
+    {
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        protected new void Dispose(bool ignored) => base.Dispose(ignored);
+
+        protected void Dispose(bool disposing, int unused = 0) { }
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(disposing: disposing);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.{|#0:Dispose|}() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        var expected = new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed)
+            .WithLocation(0)
+            .WithArguments("MyView", "IDisposable", "MvvmComponentBase");
+
+        await VerifyCS.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Fact]
+    public async Task IntermediateCallingBaseWithNamedArgument_NoDiagnostic()
+    {
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyViewBase : MvvmComponentBase<TestViewModel>
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(disposing: disposing);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.Dispose() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        await VerifyCS.VerifyAnalyzerAsync(test);
+    }
+
+    [Fact]
+    public async Task ViewCallingHidingDisposeBoolWithNamedArgument_ReportsDiagnostic()
+    {
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyViewBase : MvvmComponentBase<TestViewModel>
+    {
+        protected new virtual void Dispose(bool disposing) { }
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.{|#0:Dispose|}() => Dispose(disposing: true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        var expected = new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed)
+            .WithLocation(0)
+            .WithArguments("MyView", "IDisposable", "MvvmComponentBase");
+
+        await VerifyCS.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Theory]
+    [InlineData("protected new void Dispose(bool ignored) { }")]
+    [InlineData("protected void Dispose(bool ignored, int unused = 0) { }")]
+    public async Task IntermediateNamedArgumentNotMatchingNearerOverload_NoDiagnostic(string hidingMethod)
+    {
+        // The nearer overload has no parameter named disposing, so C# binds base.Dispose(disposing: disposing) to the MVVM base
+        var test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        " + hidingMethod + @"
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(disposing: disposing);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.Dispose() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        await VerifyCS.VerifyAnalyzerAsync(test);
+    }
+
+    [Fact]
+    public async Task IntermediateCallingBaseWithNamedFalseArgument_ReportsDiagnostic()
+    {
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(disposing);
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected override void Dispose(bool disposing) => base.Dispose(disposing: false);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.{|#0:Dispose|}() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        var expected = new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed)
+            .WithLocation(0)
+            .WithArguments("MyView", "IDisposable", "MvvmComponentBase");
+
+        await VerifyCS.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Fact]
+    public async Task IntermediateNamingOtherParameterOfOverloadDefaultingDisposingToTrue_NoDiagnostic()
+    {
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        public void Dispose(bool disposing = true, int unused = 0) => base.Dispose(disposing);
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(unused: 1);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.Dispose() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        await VerifyCS.VerifyAnalyzerAsync(test);
+    }
+
+    [Fact]
+    public async Task IntermediateNamingOtherParameterWithLiteralFalseSkippingOverloadWithRequiredDisposing_NoDiagnostic()
+    {
+        // base.Dispose(force: false) skips the nearer overload, whose disposing parameter is required, and binds to the outer
+        // overload, where disposing defaults to true; the literal false goes to force, not to disposing
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyOuterBase : MvvmComponentBase<TestViewModel>
+    {
+        public void Dispose(bool disposing = true, bool force = false) => base.Dispose(disposing);
+    }
+
+    public class MyHidingBase : MyOuterBase
+    {
+        public new void Dispose(bool disposing, bool force = false) { }
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(force: false);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.Dispose() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        await VerifyCS.VerifyAnalyzerAsync(test);
+    }
+
+    [Fact]
+    public async Task IntermediateNamingOtherParameterOfOverloadDefaultingDisposingToFalse_ReportsDiagnostic()
+    {
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        public void Dispose(bool disposing = false, bool force = false) => base.Dispose(disposing);
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(force: true);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.{|#0:Dispose|}() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        var expected = new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed)
+            .WithLocation(0)
+            .WithArguments("MyView", "IDisposable", "MvvmComponentBase");
+
+        await VerifyCS.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Fact]
+    public async Task IntermediateOverloadsCallingEachOtherWithoutBase_ReportsDiagnostic()
+    {
+        // Dispose(disposing: x) binds to Dispose(bool, int), which calls Dispose(bool) back; neither calls the base disposal
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        protected new void Dispose(bool x)
+        {
+            if (x)
+            {
+                Dispose(disposing: x);
+            }
+        }
+
+        protected void Dispose(bool disposing, int unused = 0)
+        {
+            if (!disposing)
+            {
+                Dispose(disposing);
+            }
+        }
+    }
+
+    public class MyView : MyHidingBase, IDisposable
+    {
+        void IDisposable.{|#0:Dispose|}() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        var expected = new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed)
+            .WithLocation(0)
+            .WithArguments("MyView", "IDisposable", "MvvmComponentBase");
+
+        await VerifyCS.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Fact]
+    public async Task IntermediateNamedArgumentSkippingRefOverload_NoDiagnostic()
+    {
+        // A by-value argument cannot bind to a ref parameter, so base.Dispose(disposing: disposing) binds to Dispose(bool, int)
+        const string test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        protected void Dispose(ref bool disposing) { }
+
+        protected void Dispose(bool disposing, int unused = 0) => base.Dispose(disposing);
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected new virtual void Dispose(bool disposing) => base.Dispose(disposing: disposing);
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.Dispose() => Dispose(true);
+    }
+
+    public class TestViewModel : ViewModelBase
+    {
+    }
+}";
+
+        await VerifyCS.VerifyAnalyzerAsync(test);
+    }
+
+    [Theory]
+    [InlineData("base.Dispose(disposing: disposing)")]
+    [InlineData("base.Dispose(disposing)")]
+    public async Task IntermediateByValueArgumentPreferringByValueOverInOverload_NoDiagnostic(string baseCall)
+    {
+        // For a by-value argument C# prefers a by-value parameter over an in parameter, so the call binds to Dispose(bool, int)
+        var test = @"
+using System;
+using Blazing.Mvvm.Components;
+using Blazing.Mvvm.ComponentModel;
+
+namespace TestNamespace
+{
+    public class MyHidingBase : MvvmComponentBase<TestViewModel>
+    {
+        protected void Dispose(ref bool disposing) => base.Dispose(disposing);
+
+        protected void Dispose(in bool disposing, int unused = 0) { }
+
+        protected void Dispose(bool disposing, int unused = 0) => base.Dispose(disposing);
+    }
+
+    public class MyViewBase : MyHidingBase
+    {
+        protected new virtual void Dispose(bool disposing) => " + baseCall + @";
+    }
+
+    public class MyView : MyViewBase, IDisposable
+    {
+        void IDisposable.Dispose() => Dispose(true);
     }
 
     public class TestViewModel : ViewModelBase

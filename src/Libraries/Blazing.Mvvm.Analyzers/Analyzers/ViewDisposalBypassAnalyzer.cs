@@ -29,6 +29,8 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
         AnalyzerConstants.TypeNames.MvvmLayoutComponentBaseMetadataName
     ];
 
+    private static ImmutableHashSet<IMethodSymbol> NoActivePath => ImmutableHashSet.Create<IMethodSymbol>(SymbolEqualityComparer.Default);
+
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(DiagnosticDescriptors.ViewDisposalBypassed);
@@ -106,7 +108,7 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            if (!ReachesMvvmBaseDisposal(implementation, mvvmBases, context.CancellationToken))
+            if (!ReachesMvvmBaseDisposal(implementation, mvvmBases, NoActivePath, context.CancellationToken))
             {
                 Report(context.ReportDiagnostic, namedType.Locations, namedType, interfaceMethod, mvvmBase);
             }
@@ -193,8 +195,8 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
         // An omitted optional argument appears as a default-value argument, so only the written ones decide the overload's role
         return invocation.Arguments.Count(argument => argument.ArgumentKind != ArgumentKind.DefaultValue) switch
         {
-            0 => ReachesMvvmBaseDisposal(target, mvvmBases, cancellationToken),
-            1 => takesDisposingFlag && ReachesMvvmBaseDisposal(target, mvvmBases, cancellationToken),
+            0 => ReachesMvvmBaseDisposal(target, mvvmBases, NoActivePath, cancellationToken),
+            1 => takesDisposingFlag && ReachesMvvmBaseDisposal(target, mvvmBases, NoActivePath, cancellationToken),
             _ => false
         };
     }
@@ -203,24 +205,42 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
     /// Determines whether a disposal method runs the MVVM base class's cleanup: it is declared on an MVVM base class, or on an
     /// intermediate class whose method calls the base disposal in turn. A method an intermediate class declared to hide the
     /// base method, without calling it, does not. A method compiled into another assembly has no source to inspect and is
-    /// assumed to reach the base, so a correct View is never reported for it.
+    /// assumed to reach the base, so a correct View is never reported for it. A method already on
+    /// <paramref name="activePath"/> does not reach the base through that call: overloads that call each other in a cycle
+    /// reach it only if a method on the cycle calls the base disposal itself.
     /// </summary>
-    private static bool ReachesMvvmBaseDisposal(IMethodSymbol method, ImmutableArray<INamedTypeSymbol> mvvmBases, CancellationToken cancellationToken)
-        => IsMvvmBase(method.ContainingType, mvvmBases)
-            || method.DeclaringSyntaxReferences.IsEmpty
-            || method.DeclaringSyntaxReferences.Any(reference =>
-                SyntaxCallsBaseDisposal(reference.GetSyntax(cancellationToken), method, mvvmBases, cancellationToken));
+    /// <param name="method">The disposal method to check.</param>
+    /// <param name="mvvmBases">The MVVM base classes.</param>
+    /// <param name="activePath">The methods whose calls the check is following to reach <paramref name="method"/>.</param>
+    /// <param name="cancellationToken">The token to cancel the check.</param>
+    private static bool ReachesMvvmBaseDisposal(IMethodSymbol method, ImmutableArray<INamedTypeSymbol> mvvmBases, ImmutableHashSet<IMethodSymbol> activePath, CancellationToken cancellationToken)
+    {
+        if (IsMvvmBase(method.ContainingType, mvvmBases) || method.DeclaringSyntaxReferences.IsEmpty)
+        {
+            return true;
+        }
+
+        if (activePath.Contains(method))
+        {
+            return false;
+        }
+
+        var pathToCalls = activePath.Add(method);
+        return method.DeclaringSyntaxReferences.Any(reference =>
+            SyntaxCallsBaseDisposal(reference.GetSyntax(cancellationToken), method, mvvmBases, pathToCalls, cancellationToken));
+    }
 
     /// <summary>
     /// A syntactic version of <see cref="IsBaseDisposalCall"/>, for a method declared on another class, whose operations this
     /// analyzer does not see from the type being analyzed: <c>base.Dispose()</c>, <c>base.DisposeAsync()</c>, or
-    /// <c>Dispose(bool)</c> with any argument but the literal <see langword="false"/>, where the method found for the call reaches
-    /// the MVVM base class's disposal. A call without arguments that leaves a leading <c>Dispose(bool)</c> parameter to a
-    /// <see langword="false"/> default does not count. Without argument types the lookup (see <see cref="FindCallTarget"/>) takes a single
-    /// argument to be a <see cref="bool"/>, so a one-argument call that C# binds to another overload is matched to
-    /// <c>Dispose(bool)</c> instead.
+    /// <c>Dispose(bool)</c> with one argument, positional or named, where the method found for the call reaches the MVVM base
+    /// class's disposal. A call that passes <see langword="false"/> to the leading <c>Dispose(bool)</c> parameter of that method
+    /// does not count: a literal <see langword="false"/> argument for it, or a <see langword="false"/> default when the call
+    /// leaves it out, either with no argument or with a named argument for another parameter. Without argument types the
+    /// lookup (see <see cref="FindCallTarget"/>) takes a single argument to be the <see cref="bool"/> of <c>Dispose(bool)</c>,
+    /// so a one-argument call that C# binds to another overload is matched to <c>Dispose(bool)</c> instead.
     /// </summary>
-    private static bool SyntaxCallsBaseDisposal(SyntaxNode declaration, IMethodSymbol method, ImmutableArray<INamedTypeSymbol> mvvmBases, CancellationToken cancellationToken)
+    private static bool SyntaxCallsBaseDisposal(SyntaxNode declaration, IMethodSymbol method, ImmutableArray<INamedTypeSymbol> mvvmBases, ImmutableHashSet<IMethodSymbol> activePath, CancellationToken cancellationToken)
         => declaration
             .DescendantNodes(node => node is not AnonymousFunctionExpressionSyntax)
             .OfType<InvocationExpressionSyntax>()
@@ -243,55 +263,71 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
                 {
                     // Without arguments only base.X() leaves the method; X() and this.X() would call the method itself
                     0 => receiver is BaseExpressionSyntax,
-                    1 => method.Name == "Dispose" && !arguments[0].Expression.IsKind(SyntaxKind.FalseLiteralExpression),
+                    1 => method.Name == "Dispose",
                     _ => false
                 };
 
                 var isBaseCall = receiver is BaseExpressionSyntax;
                 return isCandidate
-                    && FindCallTarget(isBaseCall ? method.ContainingType.BaseType : method.ContainingType, method.Name, arguments.Count, isPrivateAccessible: !isBaseCall) is { } target
+                    && FindCallTarget(isBaseCall ? method.ContainingType.BaseType : method.ContainingType, method.Name, arguments.FirstOrDefault(), isPrivateAccessible: !isBaseCall) is { } target
                     && !SymbolEqualityComparer.Default.Equals(target, method)
-                    && !(arguments.Count == 0 && DefaultsDisposingToFalse(target))
-                    && ReachesMvvmBaseDisposal(target, mvvmBases, cancellationToken);
+                    && !PassesFalseToDisposing(target, arguments)
+                    && ReachesMvvmBaseDisposal(target, mvvmBases, activePath, cancellationToken);
             });
 
     /// <summary>
-    /// Finds the instance method that a call to <paramref name="name"/> with <paramref name="argumentCount"/> arguments binds to,
-    /// searching from <paramref name="type"/> up, as C# does: the most derived class with an applicable method wins, and within
-    /// it a method that takes exactly those arguments is preferred over one that relies on optional parameters. A single
-    /// argument is taken to be the <see cref="bool"/> of <c>Dispose(bool)</c>.
+    /// Finds the instance method that a call to <paramref name="name"/> with at most one argument binds to, searching from
+    /// <paramref name="type"/> up, as C# does: the most derived class with an applicable method wins, and within it a method
+    /// that takes exactly those arguments is preferred over one that relies on optional parameters. Within each of these two
+    /// groups, a method whose parameter has the argument's own ref kind is preferred over one whose parameter only accepts it,
+    /// so a by-value argument binds to a by-value parameter before an <c>in</c> parameter. A single argument is taken
+    /// to be the <see cref="bool"/> of <c>Dispose(bool)</c>. A positional argument maps to the first parameter, and a named
+    /// argument to the parameter with that name. The parameter must accept the argument's <c>ref</c>, <c>in</c> or <c>out</c>
+    /// keyword, or its absence, and each other parameter of the method must be optional. Unlike C#, the lookup also considers
+    /// an <see langword="override"/>, so a call that C# binds to an optional-parameter overload declared next to an override
+    /// is matched to the override.
     /// </summary>
     /// <param name="type">The class the lookup starts from.</param>
     /// <param name="name">The name of the method called.</param>
-    /// <param name="argumentCount">The number of arguments the call passes.</param>
+    /// <param name="argument">The single argument the call passes, or <see langword="null"/> when the call has no argument.</param>
     /// <param name="isPrivateAccessible">Whether a private method declared on <paramref name="type"/> itself can be called.</param>
-    private static IMethodSymbol? FindCallTarget(INamedTypeSymbol? type, string name, int argumentCount, bool isPrivateAccessible)
+    private static IMethodSymbol? FindCallTarget(INamedTypeSymbol? type, string name, ArgumentSyntax? argument, bool isPrivateAccessible)
     {
+        var argumentCount = argument is null ? 0 : 1;
+        var argumentName = argument?.NameColon?.Name.Identifier.ValueText;
         for (var current = type; current is not null; current = current.BaseType)
         {
-            IMethodSymbol? withOptionalParameters = null;
+            IMethodSymbol? bestCandidate = null;
+            var bestRank = int.MaxValue;
             foreach (var candidate in current.GetMembers(name).OfType<IMethodSymbol>())
             {
+                var mappedParameter = argument is null
+                    ? null
+                    : candidate.Parameters.FirstOrDefault(parameter => argumentName is null || parameter.Name == argumentName);
+
                 if (candidate.IsStatic
                     || (candidate.DeclaredAccessibility == Accessibility.Private && !(isPrivateAccessible && SymbolEqualityComparer.Default.Equals(current, type)))
-                    || candidate.Parameters.Length < argumentCount
+                    || (argument is not null && (mappedParameter is null || !AcceptsArgument(mappedParameter, argument)))
                     || (argumentCount == 1 && candidate.Parameters[0].Type.SpecialType != SpecialType.System_Boolean)
-                    || candidate.Parameters.Skip(argumentCount).Any(parameter => !parameter.IsOptional && !parameter.IsParams))
+                    || candidate.Parameters.Any(parameter => !SymbolEqualityComparer.Default.Equals(parameter, mappedParameter) && !parameter.IsOptional && !parameter.IsParams))
                 {
                     continue;
                 }
 
-                if (candidate.Parameters.Length == argumentCount)
+                // Lower ranks first: taking exactly the written arguments beats relying on optional parameters, and within each,
+                // a parameter whose ref kind matches the argument exactly beats one that only accepts it
+                var matchesRefKind = argument is null || (mappedParameter is not null && MatchesRefKindExactly(mappedParameter, argument));
+                var rank = (candidate.Parameters.Length == argumentCount ? 0 : 2) + (matchesRefKind ? 0 : 1);
+                if (rank < bestRank)
                 {
-                    return candidate;
+                    bestCandidate = candidate;
+                    bestRank = rank;
                 }
-
-                withOptionalParameters ??= candidate;
             }
 
-            if (withOptionalParameters is not null)
+            if (bestCandidate is not null)
             {
-                return withOptionalParameters;
+                return bestCandidate;
             }
         }
 
@@ -299,7 +335,60 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>
-    /// Determines whether a call without arguments to <paramref name="method"/> passes <see langword="false"/> to a leading
+    /// Determines whether the ref kind of <paramref name="parameter"/> is the one <paramref name="argument"/> is passed with:
+    /// none for an argument without a keyword, and <c>ref</c>, <c>in</c> or <c>out</c> for an argument with that keyword.
+    /// </summary>
+    /// <param name="parameter">The parameter the argument maps to.</param>
+    /// <param name="argument">The argument the call passes.</param>
+    private static bool MatchesRefKindExactly(IParameterSymbol parameter, ArgumentSyntax argument)
+        => parameter.RefKind == (argument.RefKindKeyword.Kind() switch
+        {
+            SyntaxKind.RefKeyword => RefKind.Ref,
+            SyntaxKind.InKeyword => RefKind.In,
+            SyntaxKind.OutKeyword => RefKind.Out,
+            _ => RefKind.None
+        });
+
+    /// <summary>
+    /// Determines whether <paramref name="parameter"/> accepts <paramref name="argument"/>, as C# allows: an argument without a
+    /// keyword binds to a value, <c>in</c> or <c>ref readonly</c> parameter, a <c>ref</c> argument to a <c>ref</c>, <c>in</c> or
+    /// <c>ref readonly</c> parameter, an <c>in</c> argument to an <c>in</c> or <c>ref readonly</c> parameter, and an <c>out</c>
+    /// argument only to an <c>out</c> parameter.
+    /// </summary>
+    /// <param name="parameter">The parameter the argument maps to.</param>
+    /// <param name="argument">The argument the call passes.</param>
+    private static bool AcceptsArgument(IParameterSymbol parameter, ArgumentSyntax argument)
+        => argument.RefKindKeyword.Kind() switch
+        {
+            SyntaxKind.RefKeyword => parameter.RefKind is RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter,
+            SyntaxKind.InKeyword => parameter.RefKind is RefKind.In or RefKind.RefReadOnlyParameter,
+            SyntaxKind.OutKeyword => parameter.RefKind == RefKind.Out,
+            _ => parameter.RefKind is RefKind.None or RefKind.In or RefKind.RefReadOnlyParameter
+        };
+
+    /// <summary>
+    /// Determines whether a call with at most one argument passes <see langword="false"/> to a leading <c>Dispose(bool)</c>
+    /// parameter of <paramref name="target"/>, which skips the managed cleanup. A positional argument, or one named after that
+    /// parameter, passes its own value. A call without arguments, or with a named argument for another parameter, passes the
+    /// parameter's default value.
+    /// </summary>
+    /// <param name="target">The method the call binds to.</param>
+    /// <param name="arguments">The arguments the call passes.</param>
+    private static bool PassesFalseToDisposing(IMethodSymbol target, SeparatedSyntaxList<ArgumentSyntax> arguments)
+    {
+        if (arguments.Count == 0)
+        {
+            return DefaultsDisposingToFalse(target);
+        }
+
+        var argument = arguments[0];
+        return argument.NameColon is null || argument.NameColon.Name.Identifier.ValueText == target.Parameters[0].Name
+            ? argument.Expression.IsKind(SyntaxKind.FalseLiteralExpression)
+            : DefaultsDisposingToFalse(target);
+    }
+
+    /// <summary>
+    /// Determines whether a call that leaves out the leading parameter of <paramref name="method"/> passes <see langword="false"/> to a leading
     /// <c>Dispose(bool)</c> parameter through its default value, which skips the managed cleanup.
     /// </summary>
     /// <param name="method">The method the call binds to.</param>

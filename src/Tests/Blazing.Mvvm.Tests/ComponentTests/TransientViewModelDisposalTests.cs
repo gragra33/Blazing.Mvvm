@@ -1076,7 +1076,6 @@ public class TransientViewModelDisposalTests : BunitContext
         await Should.ThrowAsync<ApplicationException>(((IAsyncDisposable)view).DisposeAsync().AsTask());
     }
 
-#if NET9_0_OR_GREATER
     /// <summary>
     /// Tests that a component owns its transient ViewModel only when rendering interactively. Under static rendering and
     /// prerendering the request scope disposes it, before the scoped services it depends on.
@@ -1102,7 +1101,6 @@ public class TransientViewModelDisposalTests : BunitContext
         // Assert
         viewModel.DisposeCount.ShouldBe(isInteractive ? 1 : 0);
     }
-#endif
 
     /// <summary>
     /// Tests that when a component re-implements <see cref="IDisposable"/> without calling the base class, the asynchronous

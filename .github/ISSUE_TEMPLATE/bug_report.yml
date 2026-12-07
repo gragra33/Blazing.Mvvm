@@ -72,7 +72,7 @@ body:
     attributes:
       label: .NET version
       description: Which .NET version(s) are you targeting?
-      placeholder: e.g. .NET 10
+      placeholder: e.g. .NET 11
     validations:
       required: true
   - type: checkboxes

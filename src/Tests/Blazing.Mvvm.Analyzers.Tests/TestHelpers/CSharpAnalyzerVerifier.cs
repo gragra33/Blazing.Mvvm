@@ -17,7 +17,7 @@ public static class CSharpAnalyzerVerifier<TAnalyzer>
     {
         return new CSharpAnalyzerTest<TAnalyzer, DefaultVerifier>
         {
-            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net80,
+            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net100,
             TestState =
             {
                 // Add Blazing.Mvvm type stubs to every test

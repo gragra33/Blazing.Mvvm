@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Blazing.Mvvm.ComponentModel;
 using Blazing.Mvvm.Security.Wasm.Models.Auth;
 using Blazing.Mvvm.Security.Wasm.Providers;
@@ -49,6 +50,7 @@ public sealed partial class LoginViewModel(
     /// </summary>
     /// <returns>A task representing the asynchronous operation.</returns>
     [RelayCommand]
+    [SuppressMessage("Usage", "BL0013:Subscribe to AuthenticationStateChanged", Justification = "The login reads the new authentication state once, to decide where to navigate.")]
     private async Task SubmitAsync()
     {
         IsLoggingIn = true;

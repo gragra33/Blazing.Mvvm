@@ -37,17 +37,16 @@ jobs:
       should_publish: ${{ steps.should_publish.outputs.value }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Restore
         run: dotnet restore ${{ env.solution_path }}
@@ -57,17 +56,17 @@ jobs:
 
       - name: Test
         run: |
-          dotnet test src/Tests/Blazing.Mvvm.Tests/Blazing.Mvvm.Tests.csproj \
+          dotnet test --project src/Tests/Blazing.Mvvm.Tests/Blazing.Mvvm.Tests.csproj \
             --no-build \
             --configuration ${{ env.configuration }} \
-            --logger "trx;LogFilePrefix=test-results"
-          dotnet test src/Tests/Blazing.Mvvm.Analyzers.Tests/Blazing.Mvvm.Analyzers.Tests.csproj \
+            --report-xunit-trx
+          dotnet test --project src/Tests/Blazing.Mvvm.Analyzers.Tests/Blazing.Mvvm.Analyzers.Tests.csproj \
             --no-build \
             --configuration ${{ env.configuration }} \
-            --logger "trx;LogFilePrefix=analyzer-test-results"
+            --report-xunit-trx
 
       - name: Upload test results
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
         with:
@@ -124,7 +123,7 @@ jobs:
             --output "${{ env.artifacts_dir }}"
 
       - name: Upload packages
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: steps.should_publish.outputs.value == 'true'
         with:
           name: packages-${{ steps.get_version.outputs.package_version }}
@@ -145,12 +144,12 @@ jobs:
 
     steps:
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Download package artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: packages-${{ needs.build-test-package.outputs.package_version }}
           path: ${{ env.artifacts_dir }}
@@ -202,7 +201,7 @@ jobs:
     needs: build-test-package
     runs-on: ubuntu-latest
     env:
-      docfx_version: 2.78.5
+      docfx_version: 2.82.0
     permissions:
       contents: read
       pages: write
@@ -215,14 +214,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Install DocFX
         run: dotnet tool update -g docfx --version ${{ env.docfx_version }}
@@ -269,7 +268,7 @@ jobs:
       pull-requests: write
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Create or update master-to-develop sync PR
         env:
