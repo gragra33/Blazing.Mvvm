@@ -64,7 +64,7 @@ public sealed partial class LoginViewModel(
 
             if (authState.User.Identity?.IsAuthenticated == true)
             {
-                navigation.NavigateTo(ReturnUrl ?? "/");
+                navigation.NavigateTo(GetReturnPage());
             }
             else
             {
@@ -79,6 +79,25 @@ public sealed partial class LoginViewModel(
         {
             IsLoggingIn = false;
         }
+    }
+
+    /// <summary>
+    /// Gets the page to open after a successful login: <see cref="ReturnUrl"/>, or the secure page when there is no usable
+    /// return URL. The login and sign-out pages are not usable, because they would show the login page again or sign the
+    /// user out.
+    /// </summary>
+    /// <returns>The base-relative URL of the page.</returns>
+    private string GetReturnPage()
+    {
+        if (string.IsNullOrEmpty(ReturnUrl))
+        {
+            return "secure";
+        }
+
+        var path = ReturnUrl.Split('?', '#')[0].Trim('/');
+        return path.Equals("login", StringComparison.OrdinalIgnoreCase) || path.Equals("signout", StringComparison.OrdinalIgnoreCase)
+            ? "secure"
+            : ReturnUrl;
     }
 
     /// <summary>
