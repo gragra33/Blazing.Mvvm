@@ -46,9 +46,10 @@ else
 
 app.UseHttpsRedirection();
 
-app.UseStaticFiles();
 app.UseAntiforgery();
 
+// From .NET 10 the framework scripts, such as blazor.web.js, are served only through the static asset endpoints
+app.MapStaticAssets();
 app.MapRazorComponents<App>()
 .AddInteractiveServerRenderMode()
 .AddInteractiveWebAssemblyRenderMode()
@@ -69,4 +70,4 @@ app.MapGet("/api/users/{userId}/posts", (string userId, IPostsService postsServi
 app.MapGet("/api/users/{userId}/posts/{postId}", (string userId, string postId, IPostsService postsService) 
     => postsService.GetPostByIdAsync(userId, postId));
 
-await app.RunAsync();await app.RunAsync();
+await app.RunAsync();

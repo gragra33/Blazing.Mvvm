@@ -45,8 +45,8 @@
 		<EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
 		<!-- Ensure assemblies are stored, not compressed -->
 		<AndroidUseAssemblyStore>false</AndroidUseAssemblyStore>
-		<!-- Enable AOT for better Android performance and prevent ANR -->
-		<RunAOTCompilation Condition="'$(Configuration)' == 'Release'">true</RunAOTCompilation>
+		<!-- Enable AOT for better Android performance and prevent ANR. .NET 10 only: from .NET 11 Android uses the CoreCLR runtime, which rejects RunAOTCompilation (XA1044) -->
+		<RunAOTCompilation Condition="'$(Configuration)' == 'Release' and $(TargetFramework.StartsWith('net10.0-'))">true</RunAOTCompilation>
 		<!-- Increase timeout for app startup -->
 		<AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
 		<!-- Prevent directory cleanup errors during multi-targeted builds -->

@@ -115,6 +115,7 @@ public class LocalAuthStateProvider(InMemoryAuthService authService, LocalStorag
     /// <summary>
     /// Logs out the current user, clearing authentication state from memory and localStorage.
     /// </summary>
+    [SuppressMessage("Usage", "BL0013:Subscribe to AuthenticationStateChanged", Justification = "The provider reads its own state to raise AuthenticationStateChanged with it.")]
     public async Task LogoutAsync()
     {
         // Set flag to prevent localStorage restoration during logout

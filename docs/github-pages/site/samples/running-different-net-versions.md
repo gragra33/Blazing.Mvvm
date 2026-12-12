@@ -34,7 +34,7 @@ The sample projects in this solution support multi-targeting across the followin
 - **Blazing.SubpathHosting.Server** (Subpath Hosting): `net10.0`, `net11.0`
 
 ### Desktop Hybrid Sample Projects
-- **HybridSample.Wpf** (WPF + Blazor): `net10.0-windows`, `net11.0-windows`
+- **HybridSample.Wpf** (WPF + Blazor): `net10.0-windows10.0.19041.0`, `net11.0-windows10.0.19041.0`
 - **HybridSample.Avalonia** (Avalonia + Blazor): `net10.0-windows`, `net11.0-windows`
 - **HybridSample.WinForms** (WinForms + Blazor): `net10.0-windows`, `net11.0-windows`
 
@@ -195,11 +195,13 @@ Desktop hybrid applications combine native desktop UI frameworks (WPF/Avalonia/W
 #### **WPF + Blazor Hybrid**
 
 **Project**: `HybridSample.Wpf`
-**Target Frameworks**: `net10.0-windows`, `net11.0-windows`
+**Target Frameworks**: `net10.0-windows10.0.19041.0`, `net11.0-windows10.0.19041.0`
+
+The WPF WebView2 control needs the Windows SDK projection, so the WPF sample targets Windows 10.0.19041.0.
 
 ##### Visual Studio:
 1. Set `HybridSample.Wpf` as startup project
-2. Select framework from Run with Debugging toolbar dropdown button: `net10.0-windows` or `net11.0-windows`
+2. Select framework from Run with Debugging toolbar dropdown button: `net10.0-windows10.0.19041.0` or `net11.0-windows10.0.19041.0`
 3. Press F5 to run
 
 ##### CLI:
@@ -207,10 +209,10 @@ Desktop hybrid applications combine native desktop UI frameworks (WPF/Avalonia/W
 cd samples/HybridSamples/HybridSample.Wpf
 
 # Run .NET 10.0 on Windows
-dotnet run -f net10.0-windows
+dotnet run -f net10.0-windows10.0.19041.0
 
 # Run .NET 11.0 on Windows
-dotnet run -f net11.0-windows
+dotnet run -f net11.0-windows10.0.19041.0
 ```
 
 #### **Avalonia + Blazor Hybrid**
@@ -258,6 +260,11 @@ dotnet run -f net11.0-windows
 ### MAUI Cross-Platform Applications
 
 MAUI applications are the most complex as they target multiple platforms simultaneously.
+
+> [!NOTE]
+> CI builds the MAUI samples on both frameworks: for Windows and Android on Windows, and for iOS (simulator) and Mac Catalyst on macOS. CI does not run the apps.
+>
+> Each iOS and Mac Catalyst workload pack needs one Xcode version. With the MAUI workload of the .NET 11 SDK, .NET 10.0 needs Xcode 26.0 and .NET 11.0 needs Xcode 27.2. Select the version with `sudo xcode-select --switch`. A wrong version stops the build with error E0191, which names the version that the pack needs.
 
 #### **MAUI Blazor Hybrid (Original Sample)**
 
@@ -522,7 +529,7 @@ The project uses Central Package Management with conditional versioning:
 - **For .NET 10.0**: Uses v10.x packages
 - **For .NET 11.0**: Uses v11.x packages
 
-The versions are set in `src/Directory.Packages.props`. The libraries use the minimum version for each target framework: 10.0.10 for .NET 10.0 and 11.0.0 for .NET 11.0. This minimum does not force consumers to use a newer ASP.NET Core version.
+The versions are set in `src/Directory.Packages.props`. The libraries need at least 10.0.16 for .NET 10.0 and 11.0.1 for .NET 11.0. 10.0.16 is the first .NET 10.0 version without the security advisory GHSA-rqwp-67g9-2w53.
 
 `samples/Directory.Packages.props` imports `src/Directory.Packages.props`. It sets the .NET 10.0 packages of the samples to the latest servicing release, which contains the security fixes.
 
