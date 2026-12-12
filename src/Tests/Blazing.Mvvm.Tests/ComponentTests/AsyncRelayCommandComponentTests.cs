@@ -175,7 +175,7 @@ public class AsyncRelayCommandComponentTests : ComponentTestBase
     /// <summary>
     /// Verifies that UI updates don't block command execution.
     /// </summary>
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task WhenCommandExecutes_ThenUIUpdatesAreNonBlocking()
     {
         // Arrange
@@ -191,7 +191,7 @@ public class AsyncRelayCommandComponentTests : ComponentTestBase
         var isCompletedBeforeRelease = executionTask.IsCompleted;
         var isRunningBeforeRelease = viewModel.LoadDataCommand.IsRunning;
         gate.SetResult();
-        await executionTask;
+        await executionTask.WaitAsync(Xunit.TestContext.Current.CancellationToken);
 
         // Assert
         isCompletedBeforeRelease.ShouldBeFalse();
