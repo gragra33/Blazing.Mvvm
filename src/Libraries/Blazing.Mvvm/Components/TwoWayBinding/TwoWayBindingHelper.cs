@@ -20,19 +20,51 @@ public sealed class TwoWayBindingHelper<TViewModel> : IDisposable
 {
     private readonly TViewModel _viewModel;
     private readonly ComponentBase _component;
+    private readonly Func<Func<Task>, Task> _invokeAsync;
+    private readonly Func<Exception, Task> _dispatchException;
     private readonly Dictionary<string, EventCallbackInfo> _eventCallbacks = new();
+
+    /// <summary>
+    /// The names of the bound properties, which <see cref="Initialize"/> sets once, so that another thread can read them.
+    /// </summary>
+    private IReadOnlySet<string> _boundPropertyNames = new HashSet<string>();
     private bool _isDisposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TwoWayBindingHelper{TViewModel}"/> class.
     /// </summary>
+    /// <remarks>
+    /// The helper invokes a callback on the thread that raises the ViewModel's property change, and ignores an exception
+    /// from the callback.
+    /// </remarks>
     /// <param name="component">The component that owns this helper.</param>
     /// <param name="viewModel">The ViewModel to bind to.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="component"/> or <paramref name="viewModel"/> is null.</exception>
     public TwoWayBindingHelper(ComponentBase component, TViewModel viewModel)
+        : this(component, viewModel, work => work(), _ => Task.CompletedTask)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="TwoWayBindingHelper{TViewModel}"/> class that runs each callback through
+    /// <paramref name="invokeAsync"/>, such as the component's renderer dispatcher, and gives an exception from a callback to
+    /// <paramref name="dispatchException"/>.
+    /// </summary>
+    /// <param name="component">The component that owns this helper.</param>
+    /// <param name="viewModel">The ViewModel to bind to.</param>
+    /// <param name="invokeAsync">Runs the work that compares the values and invokes a callback.</param>
+    /// <param name="dispatchException">Receives an exception from the work, such as the renderer's exception handling.</param>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    internal TwoWayBindingHelper(
+        ComponentBase component,
+        TViewModel viewModel,
+        Func<Func<Task>, Task> invokeAsync,
+        Func<Exception, Task> dispatchException)
     {
         _component = component ?? throw new ArgumentNullException(nameof(component));
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        _invokeAsync = invokeAsync ?? throw new ArgumentNullException(nameof(invokeAsync));
+        _dispatchException = dispatchException ?? throw new ArgumentNullException(nameof(dispatchException));
     }
 
     /// <summary>
@@ -94,61 +126,65 @@ public sealed class TwoWayBindingHelper<TViewModel> : IDisposable
         // Subscribe to ViewModel property changes
         if (_eventCallbacks.Count > 0)
         {
+            _boundPropertyNames = new HashSet<string>(_eventCallbacks.Keys);
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
     }
 
     /// <summary>
-    /// Handles property change notifications from the ViewModel and invokes the corresponding EventCallback.
+    /// Handles property change notifications from the ViewModel and dispatches the invocation of the corresponding EventCallback.
     /// </summary>
-    private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (string.IsNullOrEmpty(e.PropertyName))
+        if (string.IsNullOrEmpty(e.PropertyName) || !_boundPropertyNames.Contains(e.PropertyName))
             return;
 
-        if (!_eventCallbacks.TryGetValue(e.PropertyName, out var callbackInfo))
+        // The values are read in the dispatched work, so nothing is read on the thread that raised the change
+        var propertyName = e.PropertyName;
+        _ = _invokeAsync(async () =>
+        {
+            try
+            {
+                await InvokeEventCallbackIfChangedAsync(propertyName);
+            }
+            catch (Exception exception)
+            {
+                await _dispatchException(exception);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Invokes the EventCallback of a property when the ViewModel's value differs from the component's parameter value.
+    /// </summary>
+    private async Task InvokeEventCallbackIfChangedAsync(string propertyName)
+    {
+        if (_isDisposed || !_eventCallbacks.TryGetValue(propertyName, out var callbackInfo))
             return;
 
         // Get the current value from the ViewModel
-        var viewModelProperty = _viewModel.GetType().GetProperty(e.PropertyName);
+        var viewModelProperty = _viewModel.GetType().GetProperty(propertyName);
         if (viewModelProperty == null)
             return;
 
         var currentValue = viewModelProperty.GetValue(_viewModel);
 
         // Get the corresponding component parameter value to check if it's different
-        var componentProperty = _component.GetType().GetProperty(e.PropertyName);
+        var componentProperty = _component.GetType().GetProperty(propertyName);
         if (componentProperty != null)
         {
             var componentValue = componentProperty.GetValue(_component);
-            
+
             // Only invoke if the values are different
             if (Equals(currentValue, componentValue))
                 return;
         }
 
-        // Invoke the EventCallback
-        await InvokeEventCallbackAsync(callbackInfo, currentValue);
-    }
-
-    /// <summary>
-    /// Invokes an EventCallback with the specified value.
-    /// </summary>
-    private async Task InvokeEventCallbackAsync(EventCallbackInfo callbackInfo, object? value)
-    {
-        try
+        // Use reflection to call InvokeAsync on the EventCallback<T>, without wrapping an exception from the callback
+        var invokeMethod = callbackInfo.EventCallbackType.GetMethod("InvokeAsync", [callbackInfo.ValueType]);
+        if (invokeMethod?.Invoke(callbackInfo.EventCallback, BindingFlags.DoNotWrapExceptions, null, [currentValue], null) is Task task)
         {
-            // Use reflection to call InvokeAsync on the EventCallback<T>
-            var invokeMethod = callbackInfo.EventCallbackType.GetMethod("InvokeAsync", [callbackInfo.ValueType]);
-            if (invokeMethod != null && invokeMethod.Invoke(callbackInfo.EventCallback, [value]) is Task task)
-            {
-                await task;
-            }
-        }
-        catch (Exception)
-        {
-            // Silently ignore errors during callback invocation to prevent disrupting the component
-            // In production, you might want to log this
+            await task;
         }
     }
 

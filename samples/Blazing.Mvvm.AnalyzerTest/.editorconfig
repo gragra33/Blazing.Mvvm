@@ -1,5 +1,5 @@
 # Project-scoped analyzer severity overrides for demo visibility.
-# Apply to all C# files (including generated Razor .g.cs under obj/).
+# Apply to the C# files in this folder. They do not apply to the generated Razor files under obj/ (see .globalconfig).
 
 [**/*.cs]
 dotnet_diagnostic.BLAZMVVM0001.severity = warning
@@ -23,3 +23,4 @@ dotnet_diagnostic.BLAZMVVM0018.severity = warning
 dotnet_diagnostic.BLAZMVVM0019.severity = warning
 dotnet_diagnostic.BLAZMVVM0020.severity = warning
 dotnet_diagnostic.BLAZMVVM0021.severity = warning
+dotnet_diagnostic.BLAZMVVM0022.severity = warning

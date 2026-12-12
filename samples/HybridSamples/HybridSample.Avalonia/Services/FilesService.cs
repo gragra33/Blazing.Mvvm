@@ -15,7 +15,7 @@ internal class FilesService : IFilesService
     /// <summary>
     /// Gets the path of the installation directory.
     /// </summary>
-    public string InstallationPath { get; } = Environment.CurrentDirectory;
+    public string InstallationPath => AppContext.BaseDirectory;
 
     /// <summary>
     /// Gets a readonly <see cref="Stream"/> for a file at a specified path.

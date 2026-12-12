@@ -8,7 +8,8 @@ The `Blazing.Mvvm.AnalyzerTest` Blazor Server application has been created to ex
 
 This sample is configured to remain buildable while still surfacing most analyzer diagnostics.
 
-- Project-local `.editorconfig` overrides downgrade selected demo diagnostics to warnings.
+- Project-local `.editorconfig` overrides set the demo diagnostics to warnings in the C# files of this project.
+- `.editorconfig` sections do not apply to the generated Razor files under `obj/`. `.globalconfig` sets `BLAZMVVM0021` to warning for `Components/Test021Component.razor`, because Razor reports it from a generated file.
 - `BLAZMVVM0003` and `BLAZMVVM0011` are suppressed at project build time because they are emitted from generated Razor `.g.cs` files and would otherwise block the demo build.
 - `BLAZMVVM0021` code fixes intentionally target `.cs` and `.razor.cs` sources; the inline `.razor` sample is diagnostic-only.
 - The dedicated project `Blazing.Mvvm.Analyzers.Tests` is the source of truth for validating analyzer behavior, including build-blocking diagnostics.
@@ -39,6 +40,7 @@ This sample is configured to remain buildable while still surfacing most analyze
 | **Test015And016ViewModel.cs** | BLAZMVVM0015, BLAZMVVM0016 | Missing IDisposable + Messenger registration without cleanup                        |
 | **Test018ViewModel.cs**       | BLAZMVVM0018               | Missing [NotifyPropertyChangedFor] for computed properties                          |
 | **Test021ViewModel.cs**       | BLAZMVVM0021               | `[ViewParameter]` backing property for automatic EventCallback two-way binding       |
+| **Test022ViewModel.cs**       | None (its View triggers 0022) | ViewModel for the page that bypasses MvvmComponentBase disposal                      |
 | **IndexViewModel.cs**         | None                       | Properly configured ViewModel for home page                                         |
 
 ### Razor Components Created
@@ -46,35 +48,36 @@ This sample is configured to remain buildable while still surfacing most analyze
 | Component                                          | Analyzers Triggered                  | Description                                                                |
 | -------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------- |
 | **Components/Pages/Home.razor** (also Index.razor) | None                                 | Home page listing all tests                                                |
-| **Components/Pages/Test003.razor**                 | BLAZMVVM0003                         | Inherits ComponentBase instead of MvvmComponentBase                        |
+| **Components/Pages/Test003.razor**                 | BLAZMVVM0003 (suppressed)            | Inherits ComponentBase instead of MvvmComponentBase                        |
 | **Components/Pages/Test004.razor**                 | BLAZMVVM0020                         | Route `{id}` parameter but ViewModel.Id lacks [ViewParameter]              |
 | **Components/Pages/Test005.razor**                 | None (ViewModel triggers 0005)       | Demonstrates navigation to unregistered ViewModel                          |
 | **Components/Pages/Test006.razor**                 | BLAZMVVM0006                         | ViewModelKey mismatch with ViewModel                                       |
 | **Components/Pages/Test010.razor**                 | BLAZMVVM0010                         | Page with @page but no ViewModel (logic in code-behind)                    |
-| **Components/Pages/Test011.razor**                 | BLAZMVVM0011                         | MvvmNavLink referencing unregistered ViewModel                             |
+| **Components/Pages/Test011.razor**                 | BLAZMVVM0011 (suppressed)            | MvvmNavLink referencing unregistered ViewModel                             |
 | **Components/Pages/Test013.razor**                 | BLAZMVVM0013                         | Uses MvvmComponentBase with DbContext (should use MvvmOwningComponentBase) |
 | **Components/Pages/Test019.razor**                 | BLAZMVVM0019                         | Using [CascadingParameter] for DI services instead of [Inject]             |
 | **Components/Pages/Test021.razor**                 | None (child component triggers 0021) | Parent for EventCallback testing                                           |
 | **Components/Test021Component.razor**              | BLAZMVVM0021                         | Canonical obsolete manual two-way binding pattern (sample diagnostic case) |
+| **Components/Pages/Test022.razor**                 | BLAZMVVM0022                         | Page implements IAsyncDisposable itself, bypassing MvvmComponentBase disposal |
 
 ## Analyzer Coverage Summary
 
 ### Current sample coverage
 
-The sample currently demonstrates 19 analyzers. `BLAZMVVM0007` and `BLAZMVVM0017` are not currently represented by sample files.
+The build output shows 18 analyzers. `BLAZMVVM0003` and `BLAZMVVM0011` have sample code, but the build suppresses them (see "Buildability note"), so they do not show in the build output. `BLAZMVVM0007` and `BLAZMVVM0017` have no sample files.
 
 | ID               | Title                           | Severity | Triggered By                        | Status    |
 | ---------------- | ------------------------------- | -------- | ----------------------------------- | --------- |
 | **BLAZMVVM0001** | ViewModelBase Inheritance       | Error    | Test001ViewModel.cs                 | ? Covered |
 | **BLAZMVVM0002** | ViewModelDefinition Attribute   | Error    | Test002ViewModel.cs                 | ? Covered |
-| **BLAZMVVM0003** | MvvmComponentBase Usage         | Warning  | Test003.razor                       | ? Covered |
+| **BLAZMVVM0003** | MvvmComponentBase Usage         | Warning  | Test003.razor                       | Suppressed (not in build output) |
 | **BLAZMVVM0004** | ViewParameter Attribute         | Warning  | Test004And020ViewModel.cs           | ? Covered |
 | **BLAZMVVM0005** | Navigation Type Safety          | Warning  | Test005ViewModel.cs                 | ? Covered |
 | **BLAZMVVM0006** | ViewModelKey Consistency        | Warning  | Test006.razor + Test006ViewModel.cs | ? Covered |
 | **BLAZMVVM0008** | Observable Property Usage       | Warning  | Test008ViewModel.cs                 | ? Covered |
 | **BLAZMVVM0009** | Service Injection               | Warning  | Test009ViewModel.cs                 | ? Covered |
 | **BLAZMVVM0010** | Route-ViewModel Mapping         | Info     | Test010.razor                       | ? Covered |
-| **BLAZMVVM0011** | MvvmNavLink Type Safety         | Error    | Test011.razor                       | ? Covered |
+| **BLAZMVVM0011** | MvvmNavLink Type Safety         | Error    | Test011.razor                       | Suppressed (not in build output) |
 | **BLAZMVVM0012** | Command Pattern                 | Info     | Test012ViewModel.cs                 | ? Covered |
 | **BLAZMVVM0013** | MvvmOwningComponentBase Usage   | Warning  | Test013.razor                       | ? Covered |
 | **BLAZMVVM0014** | StateHasChanged Overuse         | Info     | Test014ViewModel.cs                 | ? Covered |
@@ -84,6 +87,7 @@ The sample currently demonstrates 19 analyzers. `BLAZMVVM0007` and `BLAZMVVM0017
 | **BLAZMVVM0019** | CascadingParameter vs Inject    | Info     | Test019.razor                       | ? Covered |
 | **BLAZMVVM0020** | Route Parameter Binding         | Warning  | Test004.razor                       | ? Covered |
 | **BLAZMVVM0021** | EventCallback Two-Way Binding   | Info/Warning | Test021Component.razor + code-behind tests | ? Covered |
+| **BLAZMVVM0022** | View Disposal Bypass            | Warning  | Test022.razor                       | ? Covered |
 
 ## Build status
 
@@ -138,14 +142,14 @@ grep "BLAZMVVM" build-log.txt
 
 - **BLAZMVVM0001**: `ViewModels/Test001ViewModel.cs`
 - **BLAZMVVM0002**: `ViewModels/Test002ViewModel.cs`
-- **BLAZMVVM0003**: `Components/Pages/Test003.razor`
+- **BLAZMVVM0003**: `Components/Pages/Test003.razor` (suppressed in the build)
 - **BLAZMVVM0004**: `ViewModels/Test004And020ViewModel.cs`
 - **BLAZMVVM0005**: `ViewModels/Test005ViewModel.cs`
 - **BLAZMVVM0006**: `ViewModels/Test006ViewModel.cs` + `Components/Pages/Test006.razor`
 - **BLAZMVVM0008**: `ViewModels/Test008ViewModel.cs`
 - **BLAZMVVM0009**: `ViewModels/Test009ViewModel.cs`
 - **BLAZMVVM0010**: `Components/Pages/Test010.razor`
-- **BLAZMVVM0011**: `Components/Pages/Test011.razor`
+- **BLAZMVVM0011**: `Components/Pages/Test011.razor` (suppressed in the build)
 - **BLAZMVVM0012**: `ViewModels/Test012ViewModel.cs`
 - **BLAZMVVM0013**: `Components/Pages/Test013.razor`
 - **BLAZMVVM0014**: `ViewModels/Test014ViewModel.cs`
@@ -155,6 +159,7 @@ grep "BLAZMVVM" build-log.txt
 - **BLAZMVVM0019**: `Components/Pages/Test019.razor`
 - **BLAZMVVM0020**: `Components/Pages/Test004.razor`
 - **BLAZMVVM0021**: `Components/Test021Component.razor`
+- **BLAZMVVM0022**: `Components/Pages/Test022.razor`
 
 ## Recommendations
 

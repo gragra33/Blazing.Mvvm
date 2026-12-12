@@ -1,4 +1,5 @@
 ﻿using Blazing.Mvvm.ComponentModel;
+using Blazing.Mvvm.Components;
 using Microsoft.AspNetCore.Components;
 
 namespace Blazing.Mvvm.Tests.Infrastructure.Common;
@@ -30,19 +31,29 @@ public class MockServiceProvider : IServiceProvider
             return null;
         }
 
+        // Only AddMvvm registers the transient ViewModel factory; auto-mocking one would replay a mocked service collection
+        if (serviceType == typeof(TransientViewModelFactory))
+        {
+            return null;
+        }
+
         // PersistentComponentState can't be mocked in .NET 8+ due to constructor parameters
         if (serviceType.Name == "PersistentComponentState")
         {
             return null;
         }
 
-#if NET10_0
-        // Handle ComponentsMetrics service for .NET 10.0
+        // Handle ComponentsMetrics service for .NET 10.0 and later
         if (serviceType.Name == "ComponentsMetrics")
         {
             return null; // Return null to indicate it's not available
         }
-#endif
+
+        // ASP.NET Core 11 resolves IComponentPropertyActivator; a mock would skip property injection, so Blazor must use its default
+        if (serviceType.Name == "IComponentPropertyActivator")
+        {
+            return null;
+        }
 
         // Create real instances of ViewModels and not mock them.
         if (!serviceType.IsAbstract && serviceType.IsAssignableTo(typeof(IViewModelBase)) && !_autoMocker.ResolvedObjects.ContainsKey(serviceType))

@@ -52,11 +52,11 @@ public class MvvmNavLinkTypeSafetyAnalyzerTests
 
         var testRunner = new CSharpAnalyzerTest<MvvmNavLinkTypeSafetyAnalyzer, DefaultVerifier>
         {
-            ReferenceAssemblies = ReferenceAssemblies.Net.Net80,
+            ReferenceAssemblies = ReferenceAssemblies.Net.Net100,
             TestCode = test,
         };
 
-        await testRunner.RunAsync();
+        await testRunner.RunAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]

@@ -26,7 +26,6 @@
         await Task.Delay(100);
         _data = await TestService.GetDataAsync();
         _status = "Loaded";
-        StateHasChanged();
     }
     
     private async Task ProcessData()
@@ -35,7 +34,6 @@
         await Task.Delay(50);
         _data = _data.ToUpper();
         _status = "Processed";
-        StateHasChanged();
     }
     
     private async Task SaveData()
@@ -44,6 +42,5 @@
         await Task.Delay(75);
         // Simulate saving
         _status = "Saved";
-        StateHasChanged();
     }
 }

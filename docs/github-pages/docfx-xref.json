@@ -14,7 +14,7 @@
       "outputFormat": "mref",
       "filter": "filters/filterConfig.yml",
       "properties": {
-        "TargetFramework": "net10.0"
+        "TargetFramework": "net11.0"
       }
     },
     {

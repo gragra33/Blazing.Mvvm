@@ -3,6 +3,13 @@
     <!-- Recompute these here because this file can be evaluated independently of Directory.Packages.props. -->
     <RepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../'))</RepoRoot>
     <SrcRoot>$([MSBuild]::NormalizeDirectory('$(RepoRoot)src/'))</SrcRoot>
+
+    <!--
+      Nerdbank.GitVersioning comes in through src/Directory.Build.props, but version.json is under src, so the samples get
+      version 0.0.0. Its MAUI targets then set the Android versionCode to 0, which the Android build rejects (APT2140).
+      The MAUI samples keep their own ApplicationVersion and ApplicationDisplayVersion.
+    -->
+    <NBGV_SetMauiVersionProperties>false</NBGV_SetMauiVersionProperties>
   </PropertyGroup>
 
   <Import Project="$(SrcRoot)Directory.Build.props" />
