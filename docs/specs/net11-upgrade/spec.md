@@ -54,6 +54,9 @@ Issue #83 has three parts:
 - **R14.** When a call in an intermediate class uses named arguments, BLAZMVVM0022 follows the overload that C# binds the call to.
   - **R14.1.** No report when the bound overload calls the base disposal. Example: `base.Dispose(disposing: disposing)` binds to `Dispose(bool disposing, int unused = 0)`, which calls the base.
   - **R14.2.** A report when the bound overload skips the base disposal.
+- **R14.3.** For a call in a method of an intermediate class, BLAZMVVM0022 follows the overload that C# binds the call to, for every C# overload rule (argument names, types, `ref` kinds, `params`, generics, accessibility, overrides). Source: Copilot review and full code review on PR #85. The user chose exact binding (design section 4).
+- **R14.4.** A `false` that reaches the `disposing` parameter of the MVVM base `Dispose(bool)` skips the managed cleanup, also when an intermediate method forwards it. An intermediate method that does not forward its `disposing` parameter, and calls the base with `true`, reaches the cleanup whatever value it receives.
+- **R14.5.** BLAZMVVM0022 gives no false report for code that a View or its base classes would realistically contain (design section 4, test rows T8a and T8b). Shapes that Views do not contain are known limits (design section 4). The user chose this bar after a check for over-engineering.
 - **R15.** The existing BLAZMVVM0022 tests stay green.
 
 ### Standalone WebAssembly host (added on the user's request)
@@ -61,6 +64,28 @@ Issue #83 has three parts:
 - **R20.** On `net11.0`, the standalone WebAssembly samples (`Blazing.Mvvm.Sample.Wasm`, `Blazing.Mvvm.Security.Wasm`) run on `Microsoft.AspNetCore.Components.Gateway` in place of the deprecated `Microsoft.AspNetCore.Components.WebAssembly.DevServer`. On `net10.0` they keep DevServer, because Gateway supports .NET 11 or later only.
 - **R21.** No project references DevServer for `net11.0`. `HybridSample.Blazor.Core` is a class library and references neither DevServer nor Gateway.
 - **R22.** On `net11.0`, a direct request to a client route (for example `/counter` or `/admin`) still loads the app, as it does with DevServer.
+
+### Maintainer review of PR #85 (2026-12-11, fixed in this branch on the user's request)
+
+The user decided: fix every item of the review in this branch, so that the fixes reach `develop` before #84 releases `develop` to `master`.
+
+- **R23.** `dotnet restore` reports no NU1901 to NU1904, also for GHSA-rqwp-67g9-2w53 (`Microsoft.Extensions.Validation` before 10.0.16). The library minimum for `net10.0` becomes 10.0.16, and for `net11.0` 11.0.1. This replaces the minimum versions in R7 (the user's choice: consumers get the security fix).
+- **R24.** The WPF hybrid sample starts and shows the Blazor content on both frameworks.
+- **R25.** The WebApp sample becomes interactive (`/_framework/blazor.web.js` returns 200, a counter click works).
+- **R26.** The AnalyzerTest sample has no BL0012 warning, and the README lists only diagnostics that the sample emits.
+- **R27.** The Avalonia samples build without MSB3277 warnings, or the design records why the warnings stay.
+- **R28.** The MAUI samples build for Android, or the docs say that Android, iOS and Mac Catalyst are not checked.
+- **R29.** `MvvmOwningComponentBase.DisposeAsync` keeps every exception: one is rethrown as it is, several in an `AggregateException`, as in the other two bases.
+- **R30.** `MvvmOwningComponentBase` releases the ViewModel it subscribed to (not the `ViewModel` getter), and releases the View's subscriptions before it disposes the scope and the ViewModel.
+- **R31.** A ViewModel that is an `ObservableRecipient` and is shared by more than one View stays active until the last of those Views is disposed.
+- **R32.** An exception in `OnDeactivated` does not stop the release of the two-way binding helper.
+- **R33.** A two-way binding callback runs on the renderer's dispatcher, also when the ViewModel raises `PropertyChanged` on another thread, and an exception in the callback reaches the renderer instead of being ignored.
+- **R34.** The Security.Wasm sample redirects once to the login page, returns to the requested page after login, and shows no debug text.
+- **R35.** `AsyncRelayCommandComponentTests.WhenCommandExecutes_ThenUIUpdatesAreNonBlocking` has no race.
+- **R36.** CI builds the web samples on Linux, and the WPF, WinForms, Avalonia and MAUI (Windows) samples on `windows-latest`, for both frameworks.
+- **R37.** BLAZMVVM0022 has tests for: a non-literal `false` (`const`, `!true`, `default`) in an intermediate, a generic intermediate, a View split across files, `return base.DisposeAsync()`, and the scope decision below.
+- **R38.** BLAZMVVM0022 does not report an override of `Dispose(bool)` or `DisposeAsyncCore` that skips the base (the user's choice: out of scope). A test and the analyzer docs say so.
+- **R39.** Issue #83 closes when the change reaches `master`: a commit message has `Fixes #83`.
 
 ### Behavior that must not change
 
