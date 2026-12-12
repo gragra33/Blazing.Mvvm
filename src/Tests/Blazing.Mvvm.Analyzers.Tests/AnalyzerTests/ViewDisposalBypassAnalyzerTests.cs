@@ -2379,6 +2379,44 @@ namespace Library
         await test.RunAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task IntermediateInReferencedProjectSkippingBase_ReportsDiagnostic()
+    {
+        // The same code as IntermediateInReferencedProject_NoDiagnostic, but the View does not call Dispose(true)
+        var test = new CSharpAnalyzerTest<ViewDisposalBypassAnalyzer, DefaultVerifier>
+        {
+            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net100,
+            TestCode = @"
+using System;
+
+namespace TestNamespace
+{
+    public class MyView : Library.MyViewBase, IDisposable
+    {
+        void IDisposable.{|#0:Dispose|}() { }
+    }
+}"
+        };
+        var library = test.TestState.AdditionalProjects["Library"];
+        library.Sources.Add(TestCode.BlazingMvvmStubs);
+        library.Sources.Add(@"
+namespace Library
+{
+    public class TestViewModel : Blazing.Mvvm.ComponentModel.ViewModelBase
+    {
+    }
+
+    public class MyViewBase : Blazing.Mvvm.Components.MvvmComponentBase<TestViewModel>
+    {
+        protected new virtual void Dispose(bool disposing) { }
+    }
+}");
+        test.TestState.AdditionalProjectReferences.Add("Library");
+        test.ExpectedDiagnostics.Add(ExpectedOnMyView());
+
+        await test.RunAsync(TestContext.Current.CancellationToken);
+    }
+
     [Theory]
     [InlineData("=> base.Dispose(disposing);", false)]
     [InlineData("{ }", true)]
@@ -3726,6 +3764,28 @@ namespace TestNamespace
 
         DiagnosticResult[] expected = isReported
             ? [new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed).WithLocation(0).WithArguments("MyView", "IAsyncDisposable", mvvmBase)]
+            : [];
+        await VerifyCS.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Theory]
+    [InlineData("Dispose(true);", false)]
+    [InlineData("", true)]
+    public async Task OwningViewDisposeAsyncCallingDisposeBool_CountsBaseDispose(string call, bool isReported)
+    {
+        // Dispose(true) runs the Dispose(bool) override of MvvmOwningComponentBase, which releases the View
+        var test = CreateSource(@"
+    public class MyView : MvvmOwningComponentBase<TestViewModel>, IAsyncDisposable
+    {
+        public new async ValueTask {|#0:DisposeAsync|}()
+        {
+            " + call + @"
+            await Task.Yield();
+        }
+    }");
+
+        DiagnosticResult[] expected = isReported
+            ? [new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed).WithLocation(0).WithArguments("MyView", "IAsyncDisposable", "MvvmOwningComponentBase")]
             : [];
         await VerifyCS.VerifyAnalyzerAsync(test, expected);
     }
