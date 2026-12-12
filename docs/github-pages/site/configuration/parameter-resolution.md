@@ -144,6 +144,12 @@ Before v3.2.0, the same component needed manual `PropertyChanged` event handling
 
 With automatic two-way binding, the subscription, forwarding, and disposal above are handled by the framework. The component shrinks to just the two parameter declarations shown earlier.
 
+### Threads and exceptions
+
+Since v4.0, the View calls the parent's `{PropertyName}Changed` callback on the renderer's dispatcher. So a ViewModel can change a bound property on a background thread.
+
+If the callback throws an exception, the View sends the exception to the renderer, as Blazor does for an event handler. An `ErrorBoundary` around the component can catch it. Without an `ErrorBoundary`, the exception stops a Blazor Server circuit. Before v4.0, the View ignored the exception.
+
 ## Why this matters
 
 Automatic two-way binding gives you:

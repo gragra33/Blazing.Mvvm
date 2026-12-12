@@ -399,7 +399,8 @@ dotnet run -f net11.0-windows10.0.19041.0
 - **Visual Studio Editing**: Properties -> Application -> "Target frameworks" (plural) to modify the list
 - **Examples**:
   - **Blazor**: `<TargetFrameworks>net10.0;net11.0</TargetFrameworks>`
-  - **WPF/Avalonia/WinForms**: `<TargetFrameworks>net10.0-windows;net11.0-windows</TargetFrameworks>`
+  - **Avalonia/WinForms**: `<TargetFrameworks>net10.0-windows;net11.0-windows</TargetFrameworks>`
+  - **WPF**: `<TargetFrameworks>net10.0-windows10.0.19041.0;net11.0-windows10.0.19041.0</TargetFrameworks>`
   - **MAUI**: `<TargetFrameworks>net10.0-android;net10.0-ios;net11.0-android;net11.0-ios</TargetFrameworks>`
   - **Core Libraries**: `<TargetFrameworks>net10.0;net11.0</TargetFrameworks>`
 
@@ -411,7 +412,8 @@ dotnet run -f net11.0-windows10.0.19041.0
 - **Appears when**: Multi-targeted project is set as startup project
 - **Examples**:
   - **Blazor**: `net10.0`, `net11.0`
-  - **WPF/Avalonia/WinForms**: `net10.0-windows`, `net11.0-windows`
+  - **Avalonia/WinForms**: `net10.0-windows`, `net11.0-windows`
+  - **WPF**: `net10.0-windows10.0.19041.0`, `net11.0-windows10.0.19041.0`
   - **MAUI**: `net10.0-android`, `net10.0-windows10.0.19041.0`, `net11.0-android`, `net11.0-windows10.0.19041.0`
 
 ### **"Target frameworks" (Properties)**
@@ -531,7 +533,7 @@ The project uses Central Package Management with conditional versioning:
 
 The versions are set in `src/Directory.Packages.props`. The libraries need at least 10.0.16 for .NET 10.0 and 11.0.1 for .NET 11.0. 10.0.16 is the first .NET 10.0 version without the security advisory GHSA-rqwp-67g9-2w53.
 
-`samples/Directory.Packages.props` imports `src/Directory.Packages.props`. It sets the .NET 10.0 packages of the samples to the latest servicing release, which contains the security fixes.
+`samples/Directory.Packages.props` imports `src/Directory.Packages.props`. It sets no versions of its own, so the samples use the versions of the libraries.
 
 ### MAUI-Specific Packages:
 - **Microsoft.Maui.Controls**: Automatically versioned based on target framework

@@ -84,7 +84,7 @@ Extend the base class cleanup by overriding `Dispose(bool)`:
 }
 ```
 
-When cleanup must be asynchronous, override `DisposeAsyncCore`. It runs before the base class cleanup, while the ViewModel can still be called:
+When cleanup must be asynchronous, override `DisposeAsyncCore`. On `MvvmComponentBase` and `MvvmLayoutComponentBase`, it runs before the base class cleanup, while the ViewModel can still be called. On `MvvmOwningComponentBase`, the View has already released its subscriptions to the ViewModel when `DisposeAsyncCore` runs:
 
 ```razor
 @page "/orders"
