@@ -270,14 +270,15 @@ jobs:
       - name: Install MAUI workload
         run: dotnet workload install maui
 
-      # The iOS build is for the simulator, so it needs no signing
+      # The iOS build is for a device with signing turned off. A simulator build needs a simulator runtime that matches the
+      # Xcode SDK, and the runner images do not always have it
       - name: Build MAUI samples for iOS and Mac Catalyst
         run: |
           for project in \
             samples/HybridSamples/HybridSample.MAUI/HybridSample.MAUI.csproj \
             samples/Blazing.Mvvm.Sample.HybridMaui/Blazing.Mvvm.Sample.HybridMaui.csproj; do
             dotnet build "$project" --configuration ${{ env.configuration }} \
-              --framework ${{ matrix.framework }}-ios --runtime iossimulator-arm64
+              --framework ${{ matrix.framework }}-ios --runtime ios-arm64 -p:EnableCodeSigning=false
             dotnet build "$project" --configuration ${{ env.configuration }} \
               --framework ${{ matrix.framework }}-maccatalyst
           done

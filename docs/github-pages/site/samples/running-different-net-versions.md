@@ -262,7 +262,7 @@ dotnet run -f net11.0-windows
 MAUI applications are the most complex as they target multiple platforms simultaneously.
 
 > [!NOTE]
-> CI builds the MAUI samples on both frameworks: for Windows and Android on Windows, and for iOS (simulator) and Mac Catalyst on macOS. CI does not run the apps.
+> CI builds the MAUI samples on both frameworks: for Windows and Android on Windows, and for iOS (a device build without signing) and Mac Catalyst on macOS. CI does not run the apps.
 >
 > Each iOS and Mac Catalyst workload pack needs one Xcode version. With the MAUI workload of the .NET 11 SDK, .NET 10.0 needs Xcode 26.0 and .NET 11.0 needs Xcode 27.2. Select the version with `sudo xcode-select --switch`. A wrong version stops the build with error E0191, which names the version that the pack needs.
 
