@@ -83,6 +83,26 @@ public partial class ViewModelReleaseTests : BunitContext
     }
 
     /// <summary>
+    /// Tests that an owning View whose release of subscriptions and <c>DisposeAsyncCore</c> both throw reports both failures.
+    /// </summary>
+    [Fact]
+    public async Task GivenReleaseAndCoreBothThrowing_WhenOwningViewDisposedAsync_ThenBothFailuresReported()
+    {
+        // Arrange
+        var failures = AddThrowingReleaseServices(isReleaseThrowing: true, isScopeThrowing: false);
+        failures.IsCoreThrowing = true;
+        var view = Render<ThrowingReleaseOwningView>().Instance;
+
+        // Act
+        var exception = await Should.ThrowAsync<AggregateException>(view.DisposeAsync().AsTask());
+
+        // Assert
+        exception.InnerExceptions.Count.ShouldBe(2);
+        exception.InnerExceptions[0].ShouldBeSameAs(failures.ReleaseFailure);
+        exception.InnerExceptions[1].ShouldBeSameAs(failures.CoreFailure);
+    }
+
+    /// <summary>
     /// Tests that an owning View rethrows a single failure of a direct <c>Dispose</c> as it is.
     /// </summary>
     /// <param name="isReleaseThrowing">Whether the release of subscriptions throws rather than the scope disposal.</param>
@@ -245,6 +265,41 @@ public partial class ViewModelReleaseTests : BunitContext
     }
 
     /// <summary>
+    /// Tests that a View whose subscription to a shared recipient ViewModel throws does not deactivate that ViewModel when it
+    /// is disposed, because it never registered as a View of it.
+    /// </summary>
+    /// <param name="viewType">The type of both Views.</param>
+    [Theory]
+    [InlineData(typeof(SubscriptionSwitchView))]
+    [InlineData(typeof(SubscriptionSwitchLayout))]
+    [InlineData(typeof(SubscriptionSwitchOwningView))]
+    public async Task GivenSubscriptionThrowing_WhenSecondViewDisposed_ThenSharedViewModelStaysActive(Type viewType)
+    {
+        // Arrange
+        AddMvvm();
+        Services.AddSingleton<IMessenger>(new StrongReferenceMessenger());
+        Services.AddSingleton<SubscriptionSwitchViewModel>();
+        var viewModel = Services.GetRequiredService<SubscriptionSwitchViewModel>();
+        var host = Render<PairHost>(parameters => parameters
+            .Add(host => host.FirstType, viewType)
+            .Add(host => host.SecondType, viewType)
+            .Add(host => host.IsSecondShown, false));
+        viewModel.IsSubscriptionThrowing = true;
+        Should.Throw<InvalidOperationException>(() => host.Render(parameters => parameters.Add(host => host.IsSecondShown, true)));
+        viewModel.IsSubscriptionThrowing = false;
+        var secondView = (IAsyncDisposable)host.FindComponents<IComponent>()
+            .Where(component => component.Instance.GetType() == viewType)
+            .Select(component => component.Instance)
+            .Last();
+
+        // Act
+        await secondView.DisposeAsync();
+
+        // Assert
+        viewModel.IsActive.ShouldBeTrue();
+    }
+
+    /// <summary>
     /// Tests that a View deactivates the transient recipient ViewModel it owns when it is removed.
     /// </summary>
     /// <param name="viewType">The type of the View.</param>
@@ -385,6 +440,11 @@ public partial class ViewModelReleaseTests : BunitContext
         public bool IsScopeThrowing { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the View's <c>DisposeAsyncCore</c> throws.
+        /// </summary>
+        public bool IsCoreThrowing { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the scope disposed the scoped service.
         /// </summary>
         public bool IsScopeDisposed { get; set; }
@@ -398,6 +458,11 @@ public partial class ViewModelReleaseTests : BunitContext
         /// Gets the exception that the scoped service throws when it is disposed.
         /// </summary>
         public NotSupportedException ScopeFailure { get; } = new("Scope disposal failed");
+
+        /// <summary>
+        /// Gets the exception that the View's <c>DisposeAsyncCore</c> throws.
+        /// </summary>
+        public ArgumentException CoreFailure { get; } = new("Core cleanup failed");
     }
 
     /// <summary>
@@ -442,11 +507,28 @@ public partial class ViewModelReleaseTests : BunitContext
     /// </summary>
     public sealed class ThrowingReleaseOwningView : MvvmOwningComponentBase<ThrowingReleaseViewModel>
     {
+        /// <summary>
+        /// Gets or sets the failures to throw.
+        /// </summary>
+        [Inject]
+        private ReleaseFailures Failures { get; set; } = null!;
+
         /// <inheritdoc/>
         protected override void OnInitialized()
         {
             base.OnInitialized();
             ScopedServices.GetRequiredService<ThrowingScopedService>();
+        }
+
+        /// <inheritdoc/>
+        protected override async ValueTask DisposeAsyncCore()
+        {
+            await base.DisposeAsyncCore();
+            if (Failures.IsCoreThrowing)
+            {
+                Failures.IsCoreThrowing = false;
+                throw Failures.CoreFailure;
+            }
         }
     }
 
@@ -546,6 +628,49 @@ public partial class ViewModelReleaseTests : BunitContext
             }
         }
     }
+
+    /// <summary>
+    /// A recipient ViewModel whose <see cref="INotifyPropertyChanged.PropertyChanged"/> subscription can throw.
+    /// </summary>
+    /// <param name="messenger">The messenger.</param>
+    public sealed class SubscriptionSwitchViewModel(IMessenger messenger) : RecipientViewModelBase(messenger), System.ComponentModel.INotifyPropertyChanged
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether a subscription to <see cref="INotifyPropertyChanged.PropertyChanged"/> throws.
+        /// </summary>
+        public bool IsSubscriptionThrowing { get; set; }
+
+        /// <inheritdoc/>
+        event System.ComponentModel.PropertyChangedEventHandler? System.ComponentModel.INotifyPropertyChanged.PropertyChanged
+        {
+            add
+            {
+                if (IsSubscriptionThrowing)
+                {
+                    throw new InvalidOperationException("Subscription failed");
+                }
+
+                PropertyChanged += value;
+            }
+
+            remove => PropertyChanged -= value;
+        }
+    }
+
+    /// <summary>
+    /// A View of <see cref="SubscriptionSwitchViewModel"/>.
+    /// </summary>
+    public sealed class SubscriptionSwitchView : MvvmComponentBase<SubscriptionSwitchViewModel>;
+
+    /// <summary>
+    /// A layout of <see cref="SubscriptionSwitchViewModel"/>.
+    /// </summary>
+    public sealed class SubscriptionSwitchLayout : MvvmLayoutComponentBase<SubscriptionSwitchViewModel>;
+
+    /// <summary>
+    /// An owning View of <see cref="SubscriptionSwitchViewModel"/>.
+    /// </summary>
+    public sealed class SubscriptionSwitchOwningView : MvvmOwningComponentBase<SubscriptionSwitchViewModel>;
 
     /// <summary>
     /// A ViewModel with one two-way bound View parameter.

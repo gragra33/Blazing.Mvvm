@@ -20,7 +20,8 @@ public sealed class TwoWayBindingHelper<TViewModel> : IDisposable
 {
     private readonly TViewModel _viewModel;
     private readonly ComponentBase _component;
-    private readonly Func<Func<Task>, Task> _dispatch;
+    private readonly Func<Func<Task>, Task> _invokeAsync;
+    private readonly Func<Exception, Task> _dispatchException;
     private readonly Dictionary<string, EventCallbackInfo> _eventCallbacks = new();
 
     /// <summary>
@@ -40,23 +41,30 @@ public sealed class TwoWayBindingHelper<TViewModel> : IDisposable
     /// <param name="viewModel">The ViewModel to bind to.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="component"/> or <paramref name="viewModel"/> is null.</exception>
     public TwoWayBindingHelper(ComponentBase component, TViewModel viewModel)
-        : this(component, viewModel, InvokeIgnoringExceptionsAsync)
+        : this(component, viewModel, work => work(), _ => Task.CompletedTask)
     {
     }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TwoWayBindingHelper{TViewModel}"/> class that runs each callback through
-    /// <paramref name="dispatch"/>, such as the component's renderer dispatcher.
+    /// <paramref name="invokeAsync"/>, such as the component's renderer dispatcher, and gives an exception from a callback to
+    /// <paramref name="dispatchException"/>.
     /// </summary>
     /// <param name="component">The component that owns this helper.</param>
     /// <param name="viewModel">The ViewModel to bind to.</param>
-    /// <param name="dispatch">Runs the work that compares the values and invokes a callback, and handles its exceptions.</param>
+    /// <param name="invokeAsync">Runs the work that compares the values and invokes a callback.</param>
+    /// <param name="dispatchException">Receives an exception from the work, such as the renderer's exception handling.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    internal TwoWayBindingHelper(ComponentBase component, TViewModel viewModel, Func<Func<Task>, Task> dispatch)
+    internal TwoWayBindingHelper(
+        ComponentBase component,
+        TViewModel viewModel,
+        Func<Func<Task>, Task> invokeAsync,
+        Func<Exception, Task> dispatchException)
     {
         _component = component ?? throw new ArgumentNullException(nameof(component));
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
-        _dispatch = dispatch ?? throw new ArgumentNullException(nameof(dispatch));
+        _invokeAsync = invokeAsync ?? throw new ArgumentNullException(nameof(invokeAsync));
+        _dispatchException = dispatchException ?? throw new ArgumentNullException(nameof(dispatchException));
     }
 
     /// <summary>
@@ -133,7 +141,17 @@ public sealed class TwoWayBindingHelper<TViewModel> : IDisposable
 
         // The values are read in the dispatched work, so nothing is read on the thread that raised the change
         var propertyName = e.PropertyName;
-        _ = _dispatch(() => InvokeEventCallbackIfChangedAsync(propertyName));
+        _ = _invokeAsync(async () =>
+        {
+            try
+            {
+                await InvokeEventCallbackIfChangedAsync(propertyName);
+            }
+            catch (Exception exception)
+            {
+                await _dispatchException(exception);
+            }
+        });
     }
 
     /// <summary>
@@ -170,20 +188,6 @@ public sealed class TwoWayBindingHelper<TViewModel> : IDisposable
         }
     }
 
-    /// <summary>
-    /// Runs <paramref name="work"/> on the calling thread and ignores its exceptions, as the public constructor documents.
-    /// </summary>
-    private static async Task InvokeIgnoringExceptionsAsync(Func<Task> work)
-    {
-        try
-        {
-            await work();
-        }
-        catch (Exception)
-        {
-            // Silently ignore errors during callback invocation to prevent disrupting the component
-        }
-    }
 
     /// <summary>
     /// Releases all resources used by the <see cref="TwoWayBindingHelper{TViewModel}"/>.

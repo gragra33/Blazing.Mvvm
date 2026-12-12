@@ -11,6 +11,15 @@ namespace Blazing.Mvvm.Components;
 /// <remarks>
 /// The Views never activate a ViewModel: a <see cref="RecipientViewModelBase"/> activates itself when it is initialized. A
 /// View registers its ViewModel before it initializes it, so that a release by another View in between cannot deactivate it.
+/// <para>
+/// The last View also deactivates a ViewModel that application code activated itself, for example a singleton that the
+/// application activated at startup.
+/// </para>
+/// <para>
+/// The deactivation runs under a lock for that ViewModel, so <see cref="ObservableRecipient.OnDeactivated"/> and its
+/// messenger calls also run under that lock. A handler must not wait for another View of the same ViewModel, because that
+/// View can wait for the same lock.
+/// </para>
 /// </remarks>
 internal static class ViewModelViews
 {

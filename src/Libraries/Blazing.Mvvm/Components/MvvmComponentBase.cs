@@ -321,14 +321,16 @@ public abstract class MvvmComponentBase<TViewModel> : ComponentBase, IView<TView
     /// </summary>
     protected override void OnInitialized()
     {
-        _subscribedViewModel = ViewModel;
-        _subscribedViewModel.PropertyChanged += OnPropertyChanged;
-        ViewModelViews.Add(_subscribedViewModel);
+        // Read the ViewModel once, and set the field last: when the subscription throws, the release has nothing to remove
+        var viewModel = ViewModel;
+        viewModel.PropertyChanged += OnPropertyChanged;
+        ViewModelViews.Add(viewModel);
+        _subscribedViewModel = viewModel;
         ViewModel.OnInitialized();
 
         // Automatically initialize two-way binding helper
         // It will detect and wire up EventCallback<T> parameters that follow the {PropertyName}Changed convention
-        _bindingHelper = new TwoWayBindingHelper<TViewModel>(this, ViewModel, DispatchToRendererAsync);
+        _bindingHelper = new TwoWayBindingHelper<TViewModel>(this, ViewModel, InvokeAsync, DispatchExceptionAsync);
         _bindingHelper.Initialize();
     }
 
@@ -434,24 +436,6 @@ public abstract class MvvmComponentBase<TViewModel> : ComponentBase, IView<TView
             }
         });
     }
-
-    /// <summary>
-    /// Runs two-way binding work on the renderer's dispatcher, and passes an exception to the renderer.
-    /// </summary>
-    /// <param name="work">The work to run.</param>
-    /// <returns>A <see cref="Task"/> that completes when the work has run.</returns>
-    private Task DispatchToRendererAsync(Func<Task> work)
-        => InvokeAsync(async () =>
-        {
-            try
-            {
-                await work();
-            }
-            catch (Exception exception)
-            {
-                await DispatchExceptionAsync(exception);
-            }
-        });
 
     /// <summary>
     /// Handles property change notifications from the ViewModel and triggers a UI update.
