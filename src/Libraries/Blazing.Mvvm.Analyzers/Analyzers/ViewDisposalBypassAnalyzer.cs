@@ -1,9 +1,10 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
+using MethodKey = (Microsoft.CodeAnalysis.IMethodSymbol Method, bool? Disposing);
 
 namespace Blazing.Mvvm.Analyzers.Analyzers;
 
@@ -15,21 +16,37 @@ namespace Blazing.Mvvm.Analyzers.Analyzers;
 /// the ViewModel it owns, but never unsubscribes from or deactivates its ViewModel.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A base call counts when it is in the method body or in a local function, and not when it is only inside a lambda or
 /// anonymous method, which may never run. A View that re-lists a disposal interface is also checked when the method the
 /// interface then maps to is declared on an intermediate class, where it hid the base method without implementing anything.
+/// </para>
+/// <para>
+/// The analyzer follows each call on this object to the method that runs, whatever its name, when that method has a body in
+/// this compilation. It gets the bound operations of that method from the compiler and checks them in the same way. A call
+/// whose body is unknown counts only when it has the name of the disposal method, or is a disposal method of the MVVM base,
+/// and does not pass <see langword="false"/> to <c>disposing</c>. The analyzer follows the <c>disposing</c> value through constants and parameter 0 only.
+/// </para>
+/// <para>
+/// Known limits: the analyzer does not follow control flow, calls through locals, properties, delegates or static helpers,
+/// or virtual calls inside a method without source. A cast of <c>this</c> does not change the dispatch, and a call to an
+/// iterator counts also when its result is not used. A chain of more than 64 methods counts at that depth.
+/// </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
 {
+    /// <summary>
+    /// The maximum number of methods in a row that a search follows. A call at that depth counts.
+    /// </summary>
+    private const int MaxSearchDepth = 64;
+
     private static readonly string[] MvvmBaseMetadataNames =
     [
         AnalyzerConstants.TypeNames.MvvmComponentBaseMetadataName,
         AnalyzerConstants.TypeNames.MvvmOwningComponentBaseMetadataName,
         AnalyzerConstants.TypeNames.MvvmLayoutComponentBaseMetadataName
     ];
-
-    private static ImmutableHashSet<IMethodSymbol> NoActivePath => ImmutableHashSet.Create<IMethodSymbol>(SymbolEqualityComparer.Default);
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -108,7 +125,8 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            if (!ReachesMvvmBaseDisposal(implementation, mvvmBases, NoActivePath, context.CancellationToken))
+            var search = new BaseDisposalSearch(context.Compilation, mvvmBases, namedType, interfaceMethod.Name, context.CancellationToken);
+            if (!ReachesMvvmBaseDisposal(implementation, disposing: null, search))
             {
                 Report(context.ReportDiagnostic, namedType.Locations, namedType, interfaceMethod, mvvmBase);
             }
@@ -127,15 +145,27 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
 
         foreach (var interfaceMethod in disposalMethods)
         {
-            if (!SymbolEqualityComparer.Default.Equals(method.ContainingType.FindImplementationForInterfaceMember(interfaceMethod), method))
+            // The interface maps to the defining part of a partial method, and the block belongs to the implementing part
+            if (method.ContainingType.FindImplementationForInterfaceMember(interfaceMethod) is not IMethodSymbol implementation
+                || !SymbolEqualityComparer.Default.Equals(implementation.PartialImplementationPart ?? implementation, method.PartialImplementationPart ?? method))
             {
                 continue;
             }
 
+            var search = new BaseDisposalSearch(context.Compilation, mvvmBases, method.ContainingType, interfaceMethod.Name, context.CancellationToken);
+
+            // The block under analysis has a semantic model already, so the View's own methods in its file need no new model
+            foreach (var block in context.OperationBlocks)
+            {
+                if (block.SemanticModel is { } semanticModel)
+                {
+                    search.SemanticModels[semanticModel.SyntaxTree] = semanticModel;
+                }
+            }
+
             var callsBaseDisposal = context.OperationBlocks
                 .SelectMany(DescendantsOutsideLambdas)
-                .OfType<IInvocationOperation>()
-                .Any(invocation => IsBaseDisposalCall(invocation, method, interfaceMethod.Name, mvvmBases, context.CancellationToken));
+                .Any(operation => IsBaseDisposalCall(operation, method, callerDisposing: null, search));
 
             if (!callsBaseDisposal)
             {
@@ -145,259 +175,323 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>
-    /// Enumerates an operation and its descendants, skipping the bodies of lambdas and anonymous methods, which may never run.
+    /// Enumerates an operation and its descendants in source order. The walk skips the bodies of lambdas and anonymous
+    /// methods, which may never run. It uses a stack, not recursion, so a deep expression does not use the thread's stack.
     /// </summary>
     private static IEnumerable<IOperation> DescendantsOutsideLambdas(IOperation operation)
     {
-        yield return operation;
-
-        foreach (var child in operation.ChildOperations)
+        var pending = new Stack<IOperation>();
+        pending.Push(operation);
+        while (pending.Count > 0)
         {
-            if (child is IAnonymousFunctionOperation)
-            {
-                continue;
-            }
+            var current = pending.Pop();
+            yield return current;
 
-            foreach (var descendant in DescendantsOutsideLambdas(child))
+            // The last child goes on the stack first, so that the first child comes out first
+            foreach (var child in current.ChildOperations.Reverse())
             {
-                yield return descendant;
+                if (child is not IAnonymousFunctionOperation)
+                {
+                    pending.Push(child);
+                }
             }
         }
     }
 
     /// <summary>
-    /// Determines whether an invocation runs the base disposal: a call on the View with no written arguments, or with one
-    /// written argument to a <c>Dispose(bool)</c>, where the method the call binds to reaches the MVVM base class's disposal
-    /// (see <see cref="ReachesMvvmBaseDisposal"/>). Parameters the call leaves to their default values do not change that, so
-    /// a call binding to an overload with extra optional parameters is followed like any other. Excluded are calls on another
-    /// object such as a field, the method calling itself, an unrelated overload, and a <c>Dispose(bool)</c> that receives
-    /// <see langword="false"/>, written or by default, which skips the managed cleanup.
+    /// Determines whether an operation is a call on this object that runs the MVVM base class's disposal. A dynamic call has
+    /// no bound method, so it counts when it has the name of the disposal method, for all arguments.
     /// </summary>
-    private static bool IsBaseDisposalCall(IInvocationOperation invocation, IMethodSymbol method, string disposalMethodName, ImmutableArray<INamedTypeSymbol> mvvmBases, CancellationToken cancellationToken)
-    {
-        var target = invocation.TargetMethod;
-        if (target.Name != disposalMethodName
-            || invocation.Instance is not IInstanceReferenceOperation
-            || SymbolEqualityComparer.Default.Equals(target, method))
+    /// <param name="operation">The operation to check.</param>
+    /// <param name="caller">The method that contains the operation.</param>
+    /// <param name="callerDisposing">The known value of parameter 0 of <paramref name="caller"/>, or <see langword="null"/>.</param>
+    /// <param name="search">The search that the check is part of.</param>
+    private static bool IsBaseDisposalCall(IOperation operation, IMethodSymbol caller, bool? callerDisposing, BaseDisposalSearch search)
+        => operation switch
         {
-            return false;
-        }
-
-        var takesDisposingFlag = disposalMethodName == "Dispose"
-            && target.Parameters.Length > 0
-            && target.Parameters[0].Type.SpecialType == SpecialType.System_Boolean;
-        if (takesDisposingFlag
-            && invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0)?.Value.ConstantValue is { HasValue: true, Value: false })
-        {
-            return false;
-        }
-
-        // An omitted optional argument appears as a default-value argument, so only the written ones decide the overload's role
-        return invocation.Arguments.Count(argument => argument.ArgumentKind != ArgumentKind.DefaultValue) switch
-        {
-            0 => ReachesMvvmBaseDisposal(target, mvvmBases, NoActivePath, cancellationToken),
-            1 => takesDisposingFlag && ReachesMvvmBaseDisposal(target, mvvmBases, NoActivePath, cancellationToken),
+            IInvocationOperation invocation => IsThisObject(invocation.Instance, invocation)
+                && InvocationReachesMvvmBaseDisposal(invocation, caller, callerDisposing, search),
+            IDynamicInvocationOperation { Operation: IDynamicMemberReferenceOperation member } dynamicInvocation
+                => member.MemberName == search.DisposalMethodName && IsThisObject(member.Instance, dynamicInvocation),
             _ => false
         };
+
+    /// <summary>
+    /// Determines whether an invocation on this object reaches the MVVM base class's disposal. When the method that runs (see
+    /// <see cref="FindCalledMethod"/>) has a body in this compilation, the search checks that body with the value that the
+    /// call passes to <c>disposing</c>. Otherwise the call counts only when it has the name of the disposal method, or is a
+    /// disposal method of the MVVM base, and does not pass <see langword="false"/>. So a framework call such as
+    /// <c>StateHasChanged</c> does not count.
+    /// </summary>
+    /// <param name="invocation">The invocation on this object.</param>
+    /// <param name="caller">The method that contains the invocation.</param>
+    /// <param name="callerDisposing">The known value of parameter 0 of <paramref name="caller"/>, or <see langword="null"/>.</param>
+    /// <param name="search">The search that the check is part of.</param>
+    private static bool InvocationReachesMvvmBaseDisposal(IInvocationOperation invocation, IMethodSymbol caller, bool? callerDisposing, BaseDisposalSearch search)
+    {
+        var disposing = FindPassedDisposing(invocation, caller, callerDisposing, search);
+        if (FindCalledMethod(invocation, search) is { } calledMethod && HasKnownBody(calledMethod, search))
+        {
+            return ReachesMvvmBaseDisposal(calledMethod, disposing, search);
+        }
+
+        // Any disposal method of the MVVM base runs its cleanup, also when the View's disposal method has the other name
+        var target = invocation.TargetMethod;
+        var isMvvmBaseDisposal = IsMvvmBase(target.ContainingType, search.MvvmBases) && target.Name is "Dispose" or "DisposeAsync";
+        return (target.Name == search.DisposalMethodName || isMvvmBaseDisposal) && disposing != false;
     }
 
     /// <summary>
-    /// Determines whether a disposal method runs the MVVM base class's cleanup: it is declared on an MVVM base class, or on an
-    /// intermediate class whose method calls the base disposal in turn. A method an intermediate class declared to hide the
-    /// base method, without calling it, does not. A method compiled into another assembly has no source to inspect and is
-    /// assumed to reach the base, so a correct View is never reported for it. A method already on
-    /// <paramref name="activePath"/> does not reach the base through that call: overloads that call each other in a cycle
-    /// reach it only if a method on the cycle calls the base disposal itself.
+    /// Determines whether a receiver is this object: <c>this</c>, <c>base</c> or no receiver, also through <c>this?.</c> and
+    /// through a conversion that is not user-defined, such as a cast or <c>as</c>. The receiver of an initializer, such as
+    /// <c>Add</c> in <c>new MyBag { 1 }</c>, is the new object.
     /// </summary>
-    /// <param name="method">The disposal method to check.</param>
-    /// <param name="mvvmBases">The MVVM base classes.</param>
-    /// <param name="activePath">The methods whose calls the check is following to reach <paramref name="method"/>.</param>
-    /// <param name="cancellationToken">The token to cancel the check.</param>
-    private static bool ReachesMvvmBaseDisposal(IMethodSymbol method, ImmutableArray<INamedTypeSymbol> mvvmBases, ImmutableHashSet<IMethodSymbol> activePath, CancellationToken cancellationToken)
+    /// <param name="receiver">The receiver of the call.</param>
+    /// <param name="call">The call, to find the conditional access when the receiver is <c>?.</c>.</param>
+    private static bool IsThisObject(IOperation? receiver, IOperation call)
     {
-        if (IsMvvmBase(method.ContainingType, mvvmBases) || method.DeclaringSyntaxReferences.IsEmpty)
+        receiver = FindAccessedReceiver(receiver, call);
+        while (receiver is IConversionOperation { Conversion.IsUserDefined: false } conversion)
+        {
+            receiver = conversion.Operand;
+        }
+
+        return receiver is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance };
+    }
+
+    /// <summary>
+    /// Finds the operation that gives the object of a call. For <c>a?.Dispose()</c>, the receiver of the call is a placeholder,
+    /// and the object is <c>a</c>: the part before <c>?.</c> of the nearest conditional access whose part after <c>?.</c>
+    /// holds the call.
+    /// </summary>
+    /// <param name="receiver">The receiver of the call.</param>
+    /// <param name="call">The call.</param>
+    private static IOperation? FindAccessedReceiver(IOperation? receiver, IOperation call)
+    {
+        if (receiver is not IConditionalAccessInstanceOperation)
+        {
+            return receiver;
+        }
+
+        var current = call;
+        var parent = call.Parent;
+        while (parent is not null && (parent is not IConditionalAccessOperation conditionalAccess || conditionalAccess.WhenNotNull != current))
+        {
+            current = parent;
+            parent = parent.Parent;
+        }
+
+        return (parent as IConditionalAccessOperation)?.Operation;
+    }
+
+    /// <summary>
+    /// Finds the method that an invocation on this object runs. A call on <c>base</c>, or a call that is not virtual, runs the
+    /// bound method. A virtual call runs the most derived override of the same virtual slot in the View type. An interface
+    /// call runs the View type's implementation, with the same rule.
+    /// </summary>
+    /// <param name="invocation">The invocation on this object.</param>
+    /// <param name="search">The search that gives the View type.</param>
+    /// <returns>The method, or <see langword="null"/> when the View type does not implement the interface method.</returns>
+    private static IMethodSymbol? FindCalledMethod(IInvocationOperation invocation, BaseDisposalSearch search)
+    {
+        var target = invocation.TargetMethod;
+        if (!invocation.IsVirtual)
+        {
+            return target;
+        }
+
+        if (target.ContainingType.TypeKind == TypeKind.Interface)
+        {
+            return search.ViewType.FindImplementationForInterfaceMember(target) is IMethodSymbol implementation
+                ? FindMostDerivedOverride(implementation, search.ViewType)
+                : null;
+        }
+
+        return FindMostDerivedOverride(target, search.ViewType);
+    }
+
+    /// <summary>
+    /// Finds the first method of the virtual slot of <paramref name="method"/> from <paramref name="viewType"/> upward. A
+    /// <see langword="new"/> method with the same signature is another slot.
+    /// </summary>
+    /// <param name="method">A method of the slot.</param>
+    /// <param name="viewType">The type of the View.</param>
+    private static IMethodSymbol FindMostDerivedOverride(IMethodSymbol method, INamedTypeSymbol viewType)
+    {
+        var slot = FindVirtualSlot(method);
+        for (var type = viewType; type is not null; type = type.BaseType)
+        {
+            foreach (var candidate in type.GetMembers(method.Name).OfType<IMethodSymbol>())
+            {
+                if (SymbolEqualityComparer.Default.Equals(FindVirtualSlot(candidate), slot))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return method;
+    }
+
+    /// <summary>
+    /// Finds the virtual slot of a method: the declaration of the first method that it overrides, through all its overrides.
+    /// </summary>
+    /// <param name="method">The method.</param>
+    private static IMethodSymbol FindVirtualSlot(IMethodSymbol method)
+    {
+        while (method.OverriddenMethod is { } overriddenMethod)
+        {
+            method = overriddenMethod;
+        }
+
+        return method.OriginalDefinition;
+    }
+
+    /// <summary>
+    /// Determines whether a method runs the MVVM base class's cleanup when its <c>disposing</c> parameter receives
+    /// <paramref name="disposing"/>. A method without a body in this compilation runs it, except when it receives
+    /// <see langword="false"/>. For any other method, the search checks the calls in its body. A method and value that are
+    /// already on the active path do not run the cleanup through that call, so a cycle stops. A call at a depth of
+    /// <see cref="MaxSearchDepth"/> counts.
+    /// </summary>
+    /// <param name="method">The method to check.</param>
+    /// <param name="disposing">The value that parameter 0 of <paramref name="method"/> receives, or <see langword="null"/>.</param>
+    /// <param name="search">The search that the check is part of.</param>
+    private static bool ReachesMvvmBaseDisposal(IMethodSymbol method, bool? disposing, BaseDisposalSearch search)
+    {
+        if (!HasKnownBody(method, search))
+        {
+            return disposing != false;
+        }
+
+        var definition = GetImplementationPart(method);
+        MethodKey key = (definition, disposing);
+        if (search.FinishedResults.TryGetValue(key, out var isReached))
+        {
+            return isReached;
+        }
+
+        if (search.ActivePath.Count >= MaxSearchDepth)
         {
             return true;
         }
 
-        if (activePath.Contains(method))
+        if (!search.ActivePath.Add(key))
         {
             return false;
         }
 
-        var pathToCalls = activePath.Add(method);
-        return method.DeclaringSyntaxReferences.Any(reference =>
-            SyntaxCallsBaseDisposal(reference.GetSyntax(cancellationToken), method, mvvmBases, pathToCalls, cancellationToken));
+        isReached = definition.DeclaringSyntaxReferences
+            .Where(reference => search.Compilation.ContainsSyntaxTree(reference.SyntaxTree))
+            .Any(reference =>
+                GetSemanticModel(search, reference.SyntaxTree).GetOperation(reference.GetSyntax(search.CancellationToken), search.CancellationToken) is { } body
+                && DescendantsOutsideLambdas(body).Any(operation => IsBaseDisposalCall(operation, definition, disposing, search)));
+
+        search.ActivePath.Remove(key);
+        search.FinishedResults[key] = isReached;
+        return isReached;
     }
 
     /// <summary>
-    /// A syntactic version of <see cref="IsBaseDisposalCall"/>, for a method declared on another class, whose operations this
-    /// analyzer does not see from the type being analyzed: <c>base.Dispose()</c>, <c>base.DisposeAsync()</c>, or
-    /// <c>Dispose(bool)</c> with one argument, positional or named, where the method found for the call reaches the MVVM base
-    /// class's disposal. A call that passes <see langword="false"/> to the leading <c>Dispose(bool)</c> parameter of that method
-    /// does not count: a literal <see langword="false"/> argument for it, or a <see langword="false"/> default when the call
-    /// leaves it out, either with no argument or with a named argument for another parameter. Without argument types the
-    /// lookup (see <see cref="FindCallTarget"/>) takes a single argument to be the <see cref="bool"/> of <c>Dispose(bool)</c>,
-    /// so a one-argument call that C# binds to another overload is matched to <c>Dispose(bool)</c> instead.
+    /// Determines whether the analyzer can see the body that a method runs: the method is declared in this compilation, it is
+    /// not on an MVVM base class, and it is not abstract.
     /// </summary>
-    private static bool SyntaxCallsBaseDisposal(SyntaxNode declaration, IMethodSymbol method, ImmutableArray<INamedTypeSymbol> mvvmBases, ImmutableHashSet<IMethodSymbol> activePath, CancellationToken cancellationToken)
-        => declaration
-            .DescendantNodes(node => node is not AnonymousFunctionExpressionSyntax)
-            .OfType<InvocationExpressionSyntax>()
-            .Any(invocation =>
-            {
-                var (receiver, name) = invocation.Expression switch
-                {
-                    MemberAccessExpressionSyntax memberAccess => (memberAccess.Expression, memberAccess.Name.Identifier.ValueText),
-                    IdentifierNameSyntax identifier => ((ExpressionSyntax?)null, identifier.Identifier.ValueText),
-                    _ => (null, null)
-                };
-
-                if (name != method.Name || receiver is not (null or BaseExpressionSyntax or ThisExpressionSyntax))
-                {
-                    return false;
-                }
-
-                var arguments = invocation.ArgumentList.Arguments;
-                var isCandidate = arguments.Count switch
-                {
-                    // Without arguments only base.X() leaves the method; X() and this.X() would call the method itself
-                    0 => receiver is BaseExpressionSyntax,
-                    1 => method.Name == "Dispose",
-                    _ => false
-                };
-
-                var isBaseCall = receiver is BaseExpressionSyntax;
-                return isCandidate
-                    && FindCallTarget(isBaseCall ? method.ContainingType.BaseType : method.ContainingType, method.Name, arguments.FirstOrDefault(), isPrivateAccessible: !isBaseCall) is { } target
-                    && !SymbolEqualityComparer.Default.Equals(target, method)
-                    && !PassesFalseToDisposing(target, arguments)
-                    && ReachesMvvmBaseDisposal(target, mvvmBases, activePath, cancellationToken);
-            });
+    /// <param name="method">The method.</param>
+    /// <param name="search">The search that gives the compilation and the MVVM base classes.</param>
+    private static bool HasKnownBody(IMethodSymbol method, BaseDisposalSearch search)
+    {
+        var implementation = GetImplementationPart(method);
+        return !IsMvvmBase(implementation.ContainingType, search.MvvmBases)
+            && !implementation.IsAbstract
+            && implementation.DeclaringSyntaxReferences.Any(reference => search.Compilation.ContainsSyntaxTree(reference.SyntaxTree));
+    }
 
     /// <summary>
-    /// Finds the instance method that a call to <paramref name="name"/> with at most one argument binds to, searching from
-    /// <paramref name="type"/> up, as C# does: the most derived class with an applicable method wins, and within it a method
-    /// that takes exactly those arguments is preferred over one that relies on optional parameters. Within each of these two
-    /// groups, a method whose parameter has the argument's own ref kind is preferred over one whose parameter only accepts it,
-    /// so a by-value argument binds to a by-value parameter before an <c>in</c> parameter. A single argument is taken
-    /// to be the <see cref="bool"/> of <c>Dispose(bool)</c>. A positional argument maps to the first parameter, and a named
-    /// argument to the parameter with that name. The parameter must accept the argument's <c>ref</c>, <c>in</c> or <c>out</c>
-    /// keyword, or its absence, and each other parameter of the method must be optional. Unlike C#, the lookup also considers
-    /// an <see langword="override"/>, so a call that C# binds to an optional-parameter overload declared next to an override
-    /// is matched to the override.
+    /// Gets the part of a method that has the body. A call to a partial method binds to its defining part, so for a partial
+    /// method this is the implementing part.
     /// </summary>
-    /// <param name="type">The class the lookup starts from.</param>
-    /// <param name="name">The name of the method called.</param>
-    /// <param name="argument">The single argument the call passes, or <see langword="null"/> when the call has no argument.</param>
-    /// <param name="isPrivateAccessible">Whether a private method declared on <paramref name="type"/> itself can be called.</param>
-    private static IMethodSymbol? FindCallTarget(INamedTypeSymbol? type, string name, ArgumentSyntax? argument, bool isPrivateAccessible)
+    /// <param name="method">The method.</param>
+    private static IMethodSymbol GetImplementationPart(IMethodSymbol method)
+        => method.OriginalDefinition.PartialImplementationPart ?? method.OriginalDefinition;
+
+    /// <summary>
+    /// Finds the value that an invocation passes to parameter 0 of its target, when that parameter is a <see cref="bool"/>.
+    /// A constant, written or by default, gives its value. A reference to parameter 0 of <paramref name="caller"/>, also
+    /// through an identity conversion, gives <paramref name="callerDisposing"/>, but only when the caller cannot write to it.
+    /// All other values are unknown.
+    /// </summary>
+    /// <param name="invocation">The invocation.</param>
+    /// <param name="caller">The method that contains the invocation.</param>
+    /// <param name="callerDisposing">The known value of parameter 0 of <paramref name="caller"/>, or <see langword="null"/>.</param>
+    /// <param name="search">The search that gives the semantic models.</param>
+    /// <returns>The value, or <see langword="null"/> when it is unknown or the target has no <c>bool</c> parameter 0.</returns>
+    private static bool? FindPassedDisposing(IInvocationOperation invocation, IMethodSymbol caller, bool? callerDisposing, BaseDisposalSearch search)
     {
-        var argumentCount = argument is null ? 0 : 1;
-        var argumentName = argument?.NameColon?.Name.Identifier.ValueText;
-        for (var current = type; current is not null; current = current.BaseType)
+        var target = invocation.TargetMethod;
+        if (target.Parameters.Length == 0 || target.Parameters[0].Type.SpecialType != SpecialType.System_Boolean)
         {
-            IMethodSymbol? bestCandidate = null;
-            var bestRank = int.MaxValue;
-            foreach (var candidate in current.GetMembers(name).OfType<IMethodSymbol>())
-            {
-                var mappedParameter = argument is null
-                    ? null
-                    : candidate.Parameters.FirstOrDefault(parameter => argumentName is null || parameter.Name == argumentName);
-
-                if (candidate.IsStatic
-                    || (candidate.DeclaredAccessibility == Accessibility.Private && !(isPrivateAccessible && SymbolEqualityComparer.Default.Equals(current, type)))
-                    || (argument is not null && (mappedParameter is null || !AcceptsArgument(mappedParameter, argument)))
-                    || (argumentCount == 1 && candidate.Parameters[0].Type.SpecialType != SpecialType.System_Boolean)
-                    || candidate.Parameters.Any(parameter => !SymbolEqualityComparer.Default.Equals(parameter, mappedParameter) && !parameter.IsOptional && !parameter.IsParams))
-                {
-                    continue;
-                }
-
-                // Lower ranks first: taking exactly the written arguments beats relying on optional parameters, and within each,
-                // a parameter whose ref kind matches the argument exactly beats one that only accepts it
-                var matchesRefKind = argument is null || (mappedParameter is not null && MatchesRefKindExactly(mappedParameter, argument));
-                var rank = (candidate.Parameters.Length == argumentCount ? 0 : 2) + (matchesRefKind ? 0 : 1);
-                if (rank < bestRank)
-                {
-                    bestCandidate = candidate;
-                    bestRank = rank;
-                }
-            }
-
-            if (bestCandidate is not null)
-            {
-                return bestCandidate;
-            }
+            return null;
         }
 
-        return null;
-    }
-
-    /// <summary>
-    /// Determines whether the ref kind of <paramref name="parameter"/> is the one <paramref name="argument"/> is passed with:
-    /// none for an argument without a keyword, and <c>ref</c>, <c>in</c> or <c>out</c> for an argument with that keyword.
-    /// </summary>
-    /// <param name="parameter">The parameter the argument maps to.</param>
-    /// <param name="argument">The argument the call passes.</param>
-    private static bool MatchesRefKindExactly(IParameterSymbol parameter, ArgumentSyntax argument)
-        => parameter.RefKind == (argument.RefKindKeyword.Kind() switch
+        var value = invocation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0)?.Value;
+        while (value is IConversionOperation { Conversion.IsIdentity: true } conversion)
         {
-            SyntaxKind.RefKeyword => RefKind.Ref,
-            SyntaxKind.InKeyword => RefKind.In,
-            SyntaxKind.OutKeyword => RefKind.Out,
-            _ => RefKind.None
-        });
-
-    /// <summary>
-    /// Determines whether <paramref name="parameter"/> accepts <paramref name="argument"/>, as C# allows: an argument without a
-    /// keyword binds to a value, <c>in</c> or <c>ref readonly</c> parameter, a <c>ref</c> argument to a <c>ref</c>, <c>in</c> or
-    /// <c>ref readonly</c> parameter, an <c>in</c> argument to an <c>in</c> or <c>ref readonly</c> parameter, and an <c>out</c>
-    /// argument only to an <c>out</c> parameter.
-    /// </summary>
-    /// <param name="parameter">The parameter the argument maps to.</param>
-    /// <param name="argument">The argument the call passes.</param>
-    private static bool AcceptsArgument(IParameterSymbol parameter, ArgumentSyntax argument)
-        => argument.RefKindKeyword.Kind() switch
-        {
-            SyntaxKind.RefKeyword => parameter.RefKind is RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter,
-            SyntaxKind.InKeyword => parameter.RefKind is RefKind.In or RefKind.RefReadOnlyParameter,
-            SyntaxKind.OutKeyword => parameter.RefKind == RefKind.Out,
-            _ => parameter.RefKind is RefKind.None or RefKind.In or RefKind.RefReadOnlyParameter
-        };
-
-    /// <summary>
-    /// Determines whether a call with at most one argument passes <see langword="false"/> to a leading <c>Dispose(bool)</c>
-    /// parameter of <paramref name="target"/>, which skips the managed cleanup. A positional argument, or one named after that
-    /// parameter, passes its own value. A call without arguments, or with a named argument for another parameter, passes the
-    /// parameter's default value.
-    /// </summary>
-    /// <param name="target">The method the call binds to.</param>
-    /// <param name="arguments">The arguments the call passes.</param>
-    private static bool PassesFalseToDisposing(IMethodSymbol target, SeparatedSyntaxList<ArgumentSyntax> arguments)
-    {
-        if (arguments.Count == 0)
-        {
-            return DefaultsDisposingToFalse(target);
+            value = conversion.Operand;
         }
 
-        var argument = arguments[0];
-        return argument.NameColon is null || argument.NameColon.Name.Identifier.ValueText == target.Parameters[0].Name
-            ? argument.Expression.IsKind(SyntaxKind.FalseLiteralExpression)
-            : DefaultsDisposingToFalse(target);
+        if (value?.ConstantValue is { HasValue: true, Value: bool constant })
+        {
+            return constant;
+        }
+
+        return callerDisposing is not null
+            && value is IParameterReferenceOperation { Parameter: { Ordinal: 0 } parameter }
+            && SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol, caller)
+            && !CanWriteTo(caller, parameter, search)
+                ? callerDisposing
+                : null;
     }
 
     /// <summary>
-    /// Determines whether a call that leaves out the leading parameter of <paramref name="method"/> passes <see langword="false"/> to a leading
-    /// <c>Dispose(bool)</c> parameter through its default value, which skips the managed cleanup.
+    /// Determines whether a method can write to its parameter anywhere in its body, its local functions or its lambdas. The
+    /// compiler decides this with a data flow analysis of each body: the parameter is written, or its address is taken. When
+    /// the analysis does not succeed, the parameter counts as written.
     /// </summary>
-    /// <param name="method">The method the call binds to.</param>
-    private static bool DefaultsDisposingToFalse(IMethodSymbol method)
-        => method.Name == "Dispose"
-            && method.Parameters.Length > 0
-            && method.Parameters[0].Type.SpecialType == SpecialType.System_Boolean
-            && method.Parameters[0].HasExplicitDefaultValue
-            && method.Parameters[0].ExplicitDefaultValue is false;
+    /// <param name="method">The method, for a partial method its implementing part.</param>
+    /// <param name="parameter">The parameter of <paramref name="method"/>.</param>
+    /// <param name="search">The search that gives the semantic models.</param>
+    private static bool CanWriteTo(IMethodSymbol method, IParameterSymbol parameter, BaseDisposalSearch search)
+        => method.DeclaringSyntaxReferences
+            .Select(reference => reference.GetSyntax(search.CancellationToken))
+            .OfType<BaseMethodDeclarationSyntax>()
+            .Select(declaration => (SyntaxNode?)declaration.Body ?? declaration.ExpressionBody?.Expression)
+            .Any(body => body is not null && GetSemanticModel(search, body.SyntaxTree).AnalyzeDataFlow(body) is var dataFlow
+                && (dataFlow is not { Succeeded: true }
+                    || dataFlow.WrittenInside.Contains(parameter, SymbolEqualityComparer.Default)
+                    || dataFlow.UnsafeAddressTaken.Contains(parameter, SymbolEqualityComparer.Default)));
+
+    /// <summary>
+    /// Gets the semantic model of a syntax tree, and keeps it in the search for the next method in the same tree.
+    /// </summary>
+    /// <param name="search">The search that keeps the semantic models.</param>
+    /// <param name="syntaxTree">A syntax tree of the compilation of <paramref name="search"/>.</param>
+    private static SemanticModel GetSemanticModel(BaseDisposalSearch search, SyntaxTree syntaxTree)
+    {
+        if (!search.SemanticModels.TryGetValue(syntaxTree, out var semanticModel))
+        {
+            semanticModel = CreateSemanticModel(search.Compilation, syntaxTree);
+            search.SemanticModels.Add(syntaxTree, semanticModel);
+        }
+
+        return semanticModel;
+    }
+
+    [SuppressMessage(
+        "MicrosoftCodeAnalysisCorrectness",
+        "RS1030:Do not invoke Compilation.GetSemanticModel() method within a diagnostic analyzer",
+        Justification = "The analyzer needs the bound operations of another method that a disposal method calls, which the analysis context does not give. It opens a model only for the syntax trees of those methods.")]
+    private static SemanticModel CreateSemanticModel(Compilation compilation, SyntaxTree syntaxTree)
+        => compilation.GetSemanticModel(syntaxTree);
 
     private static bool IsMvvmBase(INamedTypeSymbol type, ImmutableArray<INamedTypeSymbol> mvvmBases)
         => mvvmBases.Any(mvvmBase => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, mvvmBase));
@@ -431,4 +525,69 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
             .GetMembers(methodName)
             .OfType<IMethodSymbol>()
             .FirstOrDefault();
+
+    /// <summary>
+    /// The state of one search for the MVVM base class's disposal (see <see cref="ReachesMvvmBaseDisposal"/>). The search
+    /// keeps the methods and values on the active path, the result of each method and value that it finished, and one
+    /// semantic model for each syntax tree that it opens.
+    /// </summary>
+    private sealed class BaseDisposalSearch
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="BaseDisposalSearch"/> class.
+        /// </summary>
+        /// <param name="compilation">The compilation that contains the View.</param>
+        /// <param name="mvvmBases">The MVVM base classes.</param>
+        /// <param name="viewType">The type of the View whose disposal the search checks.</param>
+        /// <param name="disposalMethodName">The name of the disposal method: <c>Dispose</c> or <c>DisposeAsync</c>.</param>
+        /// <param name="cancellationToken">The token to cancel the search.</param>
+        public BaseDisposalSearch(Compilation compilation, ImmutableArray<INamedTypeSymbol> mvvmBases, INamedTypeSymbol viewType, string disposalMethodName, CancellationToken cancellationToken)
+        {
+            Compilation = compilation;
+            MvvmBases = mvvmBases;
+            ViewType = viewType;
+            DisposalMethodName = disposalMethodName;
+            CancellationToken = cancellationToken;
+        }
+
+        /// <summary>
+        /// Gets the compilation that contains the View.
+        /// </summary>
+        public Compilation Compilation { get; }
+
+        /// <summary>
+        /// Gets the MVVM base classes.
+        /// </summary>
+        public ImmutableArray<INamedTypeSymbol> MvvmBases { get; }
+
+        /// <summary>
+        /// Gets the type of the View. A virtual call on this object runs the override that is nearest to this type.
+        /// </summary>
+        public INamedTypeSymbol ViewType { get; }
+
+        /// <summary>
+        /// Gets the name of the disposal method: <c>Dispose</c> or <c>DisposeAsync</c>.
+        /// </summary>
+        public string DisposalMethodName { get; }
+
+        /// <summary>
+        /// Gets the token to cancel the search.
+        /// </summary>
+        public CancellationToken CancellationToken { get; }
+
+        /// <summary>
+        /// Gets the methods, each with the value of its <c>disposing</c> parameter, whose calls the search is following.
+        /// </summary>
+        public HashSet<MethodKey> ActivePath { get; } = [];
+
+        /// <summary>
+        /// Gets the result of each method and value that the search finished: whether the method reaches the base disposal.
+        /// </summary>
+        public Dictionary<MethodKey, bool> FinishedResults { get; } = [];
+
+        /// <summary>
+        /// Gets the semantic model of each syntax tree that the search opened or got from the operation block.
+        /// </summary>
+        public Dictionary<SyntaxTree, SemanticModel> SemanticModels { get; } = [];
+    }
 }
