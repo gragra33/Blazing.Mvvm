@@ -82,7 +82,7 @@ The user decided: fix every item of the review in this branch, so that the fixes
 - **R33.** A two-way binding callback runs on the renderer's dispatcher, also when the ViewModel raises `PropertyChanged` on another thread, and an exception in the callback reaches the renderer instead of being ignored.
 - **R34.** The Security.Wasm sample redirects once to the login page, returns to the requested page after login, and shows no debug text.
 - **R35.** `AsyncRelayCommandComponentTests.WhenCommandExecutes_ThenUIUpdatesAreNonBlocking` has no race.
-- **R36.** CI builds the web samples on Linux, and the WPF, WinForms, Avalonia and MAUI (Windows) samples on `windows-latest`, for both frameworks.
+- **R36.** CI builds the web samples on Linux, and the WPF, WinForms, Avalonia and MAUI (Windows) samples on `windows-latest`, for both frameworks. CI also builds the MAUI samples for Android on both frameworks, and for iOS and Mac Catalyst on .NET 11.0 only (the user's choice, 2026-12-12).
 - **R37.** BLAZMVVM0022 has tests for: a non-literal `false` (`const`, `!true`, `default`) in an intermediate, a generic intermediate, a View split across files, `return base.DisposeAsync()`, and the scope decision below.
 - **R38.** BLAZMVVM0022 does not report an override of `Dispose(bool)` or `DisposeAsyncCore` that skips the base (the user's choice: out of scope). A test and the analyzer docs say so.
 - **R39.** Issue #83 closes when the change reaches `master`: a commit message has `Fixes #83`.
@@ -122,5 +122,5 @@ The user decided: fix every item of the review in this branch, so that the fixes
 
 - **A1.** `setup-dotnet` with `11.0.x` resolves to the .NET 11 GA SDK.
 - **A2.** Removing `net8.0` and `net9.0` is a breaking change for consumers on those versions. The user chose version 4.0, so `src/version.json` changes from 3.3 to 4.0.
-- **A3.** The MAUI iOS and Mac Catalyst builds are not checked on this machine. CI builds them (R36), but does not run them.
+- **A3.** The MAUI iOS and Mac Catalyst builds are not checked on this machine. CI builds them for .NET 11.0 only (R36), and does not run them. The .NET 10.0 iOS and Mac Catalyst builds are not checked.
 - **A4.** The runtime behavior of the Avalonia sample with Avalonia 12 is checked only by a build and, if possible, a manual start.

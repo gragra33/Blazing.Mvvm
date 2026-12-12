@@ -235,24 +235,12 @@ jobs:
             }
           }
 
+  # This job builds net11.0 only. Each iOS and Mac Catalyst workload pack accepts only one Xcode version (error E0191).
+  # With SDK 11, net10.0 needs Xcode 26.0. Only the macos-15 image has Xcode 26.0 with its iOS 26.0 simulator runtime.
+  # build-hybrid-samples builds net10.0 for Android and Windows.
   build-apple-samples:
-    name: Build Apple Samples (${{ matrix.framework }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Each iOS and Mac Catalyst workload pack accepts only one Xcode major.minor version (error E0191).
-        # The .NET 11 MAUI workload builds net10.0 with pack 26.0 (Xcode 26.0) and net11.0 with pack 27.2 (Xcode 27.2).
-        # macos-latest has no Xcode 27, so the net11.0 builds run on the xcode-27 image.
-        include:
-          # macos-latest has no iOS 26.0 simulator runtime, which actool needs also for a device build
-          - framework: net10.0
-            runner: macos-latest
-            xcode: "26.0.1"
-            download-ios-runtime: true
-          - framework: net11.0
-            runner: xcode-27
-            xcode: "27.2"
+    name: Build Apple Samples
+    runs-on: xcode-27
 
     steps:
       - uses: actions/checkout@v7
@@ -262,16 +250,10 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            10.0.x
-            11.0.x
+          dotnet-version: 11.0.x
 
-      - name: Select Xcode ${{ matrix.xcode }}
-        run: sudo xcode-select --switch "/Applications/Xcode_${{ matrix.xcode }}.app"
-
-      - name: Download the iOS simulator runtime for Xcode ${{ matrix.xcode }}
-        if: matrix.download-ios-runtime
-        run: xcodebuild -downloadPlatform iOS
+      - name: Select Xcode 27.2
+        run: sudo xcode-select --switch /Applications/Xcode_27.2.app
 
       - name: Install MAUI workload
         run: dotnet workload install maui
@@ -283,9 +265,9 @@ jobs:
             samples/HybridSamples/HybridSample.MAUI/HybridSample.MAUI.csproj \
             samples/Blazing.Mvvm.Sample.HybridMaui/Blazing.Mvvm.Sample.HybridMaui.csproj; do
             dotnet build "$project" --configuration ${{ env.configuration }} \
-              --framework ${{ matrix.framework }}-ios --runtime ios-arm64 -p:EnableCodeSigning=false
+              --framework net11.0-ios --runtime ios-arm64 -p:EnableCodeSigning=false
             dotnet build "$project" --configuration ${{ env.configuration }} \
-              --framework ${{ matrix.framework }}-maccatalyst
+              --framework net11.0-maccatalyst
           done
 
   publish:
