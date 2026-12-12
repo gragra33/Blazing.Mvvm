@@ -75,7 +75,7 @@ The user decided: fix every item of the review in this branch, so that the fixes
 - **R26.** The AnalyzerTest sample has no BL0012 warning, and the README lists only diagnostics that the sample emits.
 - **R27.** The Avalonia samples build without MSB3277 warnings, or the design records why the warnings stay.
 - **R28.** The MAUI samples build for Android, or the docs say that Android, iOS and Mac Catalyst are not checked.
-- **R29.** `MvvmOwningComponentBase.DisposeAsync` keeps every exception: one is rethrown as it is, several in an `AggregateException`, as in the other two bases.
+- **R29.** `MvvmOwningComponentBase.DisposeAsync` keeps every exception: one is rethrown as it is, several in an `AggregateException`, as in the other two bases. A direct `Dispose()` also keeps both exceptions when the release of the subscriptions and the scope disposal both throw (Copilot review, second round).
 - **R30.** `MvvmOwningComponentBase` releases the ViewModel it subscribed to (not the `ViewModel` getter), and releases the View's subscriptions before it disposes the scope and the ViewModel.
 - **R31.** A ViewModel that is an `ObservableRecipient` and is shared by more than one View stays active until the last of those Views is disposed.
 - **R32.** An exception in `OnDeactivated` does not stop the release of the two-way binding helper.
