@@ -87,6 +87,21 @@ The user decided: fix every item of the review in this branch, so that the fixes
 - **R38.** BLAZMVVM0022 does not report an override of `Dispose(bool)` or `DisposeAsyncCore` that skips the base (the user's choice: out of scope). A test and the analyzer docs say so.
 - **R39.** Issue #83 closes when the change reaches `master`: a commit message has `Fixes #83`.
 
+Second maintainer review of PR #85 (2026-12-12, at `48ad9ca`):
+
+- **R40.** Security.Wasm: `LoginViewModel` ignores a `returnUrl` that points to `login` or `signout`, also with a trailing `/`. Without a usable `returnUrl`, a login goes to `/secure`. After a sign-out, a new login ends on `/secure`, signed in (the user's choice: no change in `MainLayoutViewModel`).
+- **R41.** The analyzer test stub for `MvvmOwningComponentBase` matches the shipped API: it overrides `Dispose(bool)` and `DisposeAsyncCore` of the real ASP.NET Core `OwningComponentBase`, which the analyzer tests compile against. An owning View's own `DisposeAsync` that calls `Dispose(true)` gets no report.
+- **R42.** `WhenCommandExecutes_ThenUIUpdatesAreNonBlocking` fails when the click blocks until the command completes: the command waits on a gate, and the test checks that the command still runs after the click, then releases the gate and checks the result.
+- **R43.** `parameter-resolution.md` and the PR description say that changes raised quickly on other threads can merge, so a parent can get only the last value.
+- **R44.** `BLAZMVVM0022.md` Known limits: a `dynamic` call counts by its name, also `((dynamic)this).Dispose()` in the View's own `Dispose` and a call that passes `false`. The owning-base limit names only `((IDisposable)this).Dispose()`, says that `Dispose(true)` and `base.DisposeAsync()` count, and says that the MVVM cleanup runs (the user's choice: docs only, no analyzer change).
+- **R45.** `IntermediateInReferencedProject_NoDiagnostic` has a report pair that differs only by the removed base call.
+- **R46.** A test covers `MvvmOwningComponentBase.DisposeAsync` when the release and `DisposeAsyncCore` both throw: an `AggregateException` with the two original exceptions.
+- **R47.** The remarks of `MvvmOwningComponentBase.DisposeAsyncCore` tell a derived View to do cleanup that needs the scope before it calls `base.DisposeAsyncCore()`.
+- **R48.** In the three bases, `OnInitialized` sets the subscribed-ViewModel field only after the subscription and `ViewModelViews.Add` succeed. When the subscription throws, the disposal of that View does not deactivate a ViewModel that another View still shows.
+- **R49.** `ViewModelViews.Remove` keeps `IsActive = false` under its lock, because a deactivation after the lock lets a new View of the same ViewModel end inactive or unregistered from the messenger (design 4c). Its remarks say that `OnDeactivated` and its messenger calls run under a lock for that ViewModel, so a handler must not wait for another View of the same ViewModel.
+- **R50.** The `ViewModelViews` remarks say that the last View also deactivates a ViewModel that application code activated itself.
+- **R51.** The dispatch to the renderer for two-way binding (`DispatchToRendererAsync`) is in one place, not in each base. Its behavior does not change.
+
 ### Behavior that must not change
 
 - **R16.** All existing tests pass on `net10.0` and `net11.0`, including the #83 regression tests in `TransientViewModelDisposalTests`.

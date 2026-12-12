@@ -146,7 +146,7 @@ With automatic two-way binding, the subscription, forwarding, and disposal above
 
 ### Threads and exceptions
 
-Since v4.0, the View calls the parent's `{PropertyName}Changed` callback on the renderer's dispatcher. So a ViewModel can change a bound property on a background thread.
+Since v4.0, the View calls the parent's `{PropertyName}Changed` callback on the renderer's dispatcher. So a ViewModel can change a bound property on a background thread. The View reads the property value when the dispatched work runs, not when the change occurs. So when a ViewModel changes a property quickly on other threads, the changes can merge, and the parent can get only the last value.
 
 If the callback throws an exception, the View sends the exception to the renderer, as Blazor does for an event handler. An `ErrorBoundary` around the component can catch it. Without an `ErrorBoundary`, the exception stops a Blazor Server circuit. Before v4.0, the View ignored the exception.
 
