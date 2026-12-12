@@ -5,34 +5,6 @@
     <SrcRoot>$([MSBuild]::NormalizeDirectory('$(RepoRoot)src/'))</SrcRoot>
   </PropertyGroup>
 
+  <!-- The samples use the package versions of the library, which are the latest servicing releases -->
   <Import Project="$(SrcRoot)Directory.Packages.props" />
-
-  <!--
-    The samples run on the latest servicing release of each ASP.NET Core version, which carries the security fixes for
-    Microsoft.AspNetCore.Components.WebAssembly.Server. The group moves together because several of its packages depend on
-    one another at the same version. The library keeps the lower minimum versions in src/Directory.Packages.props,
-    so its package does not force consumers onto a newer ASP.NET Core version.
-
-    Only the net10.0 group is raised here. For net11.0 the versions in src/Directory.Packages.props are the latest release.
-
-    The conditions are on the ItemGroups, which MSBuild evaluates after TargetFramework is set, including in projects
-    that set a single TargetFramework.
-  -->
-  <ItemGroup Condition="$(TargetFramework.StartsWith('net10.0'))">
-    <PackageVersion Update="Microsoft.AspNetCore.Components.Web" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.AspNetCore.Components.Authorization" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.15" />
-    <!-- ASP.NET Core 10.0.15 requires these at 10.0.15, above the net10.0 version that src/Directory.Packages.props pins -->
-    <PackageVersion Update="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.Extensions.Logging" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
-    <!-- Microsoft.Extensions.Hosting 10.0.15 requires Microsoft.Extensions.Hosting.Abstractions 10.0.15 or later -->
-    <PackageVersion Update="Microsoft.Extensions.Hosting" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
-    <PackageVersion Update="Microsoft.Extensions.Logging.Debug" Version="10.0.15" />
-  </ItemGroup>
 </Project>
