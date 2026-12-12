@@ -102,6 +102,15 @@ Second maintainer review of PR #85 (2026-12-12, at `48ad9ca`):
 - **R50.** The `ViewModelViews` remarks say that the last View also deactivates a ViewModel that application code activated itself.
 - **R51.** The dispatch to the renderer for two-way binding (`DispatchToRendererAsync`) is in one place, not in each base. Its behavior does not change.
 
+Third maintainer review of PR #85 (2026-12-12, at `320716c`):
+
+- **R52.** Security.Wasm: a login goes only to a page inside the app. `LoginViewModel` resolves `ReturnUrl` with `NavigationManager.ToAbsoluteUri` and uses it only when the result starts with `NavigationManager.BaseUri`; otherwise it uses `secure`. The `login` and `signout` check of R40 runs on the base-relative path. The login navigates to the resolved absolute URL. An absolute URL (`https://example.org/`), a protocol-relative URL (`//example.org`) end on `/secure`; every other value, such as a path that resolves to `///example.org`, stays in the app.
+- **R53.** Security.Wasm: `MainLayoutViewModel` does not redirect while the current page is `login` or `signout`, so a full load of `/login?returnUrl=admin` keeps `admin`, and a login then ends on `/admin` (the user's choice).
+- **R54.** Security.Wasm: after a direct load of `/signout` and a login within the countdown, the countdown does not move the user. `SignOutViewModel` does not start the countdown when it is disposed, and stops it on disposal.
+- **R55.** `WhenCommandExecutes_ThenUIUpdatesAreNonBlocking` has a timeout of 10 seconds, so a blocking click fails the test instead of stopping the run.
+- **R56.** `TwoWayBindingHelper.cs` has no double blank line.
+- **R57.** The WPF and Avalonia hybrid samples find their `Assets/docs` files when they start from another folder: `FilesService.InstallationPath` is `AppContext.BaseDirectory`, as in the MAUI sample.
+
 ### Behavior that must not change
 
 - **R16.** All existing tests pass on `net10.0` and `net11.0`, including the #83 regression tests in `TransientViewModelDisposalTests`.
