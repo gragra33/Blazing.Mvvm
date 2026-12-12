@@ -1,7 +1,7 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
+using System.Runtime.ExceptionServices;
 using Blazing.Mvvm.ComponentModel;
 using Blazing.Mvvm.Components.TwoWayBinding;
-using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.AspNetCore.Components;
 
 namespace Blazing.Mvvm.Components;
@@ -20,6 +20,11 @@ public abstract class MvvmOwningComponentBase<TViewModel> : OwningComponentBase,
     where TViewModel : IViewModelBase
 {
     private TViewModel? _viewModel;
+
+    /// <summary>
+    /// The ViewModel whose <see cref="INotifyPropertyChanged.PropertyChanged"/> event this component subscribed to.
+    /// </summary>
+    private IViewModelBase? _subscribedViewModel;
 
     /// <summary>
     /// Helper for automatic two-way binding between View parameters and ViewModel properties.
@@ -59,6 +64,12 @@ public abstract class MvvmOwningComponentBase<TViewModel> : OwningComponentBase,
     /// A call made after disposal has started or finished returns without doing anything and without waiting for the earlier
     /// call to complete. Disposal has started once this method has been called, or once <see cref="IDisposable.Dispose"/>
     /// has reached the base class.
+    /// <para>
+    /// The View first releases its subscriptions to the ViewModel, then awaits <see cref="DisposeAsyncCore"/>, which disposes
+    /// the service scope and with it the ViewModel, then runs the synchronous disposal path through <see cref="IDisposable"/>.
+    /// Every step runs even when an earlier one throws; a single failure is rethrown as it is, and several are reported
+    /// together in an <see cref="AggregateException"/>.
+    /// </para>
     /// </remarks>
     /// <returns>A <see cref="ValueTask"/> representing the asynchronous dispose operation.</returns>
     public async ValueTask DisposeAsync()
@@ -69,20 +80,47 @@ public abstract class MvvmOwningComponentBase<TViewModel> : OwningComponentBase,
         }
 
         _isReleasing = true;
+        List<Exception>? exceptions = null;
+
+        // A ViewModel that raises PropertyChanged while the scope disposes it must no longer reach the View or its parent
+        try
+        {
+            ReleaseViewModelSubscriptions();
+        }
+        catch (Exception exception)
+        {
+            (exceptions ??= []).Add(exception);
+        }
 
         try
         {
             await DisposeAsyncCore();
         }
-        finally
+        catch (Exception exception)
         {
-            // The is to call the base class implementation as it won't be called when this is being disposed
-            // https://github.com/dotnet/aspnetcore/issues/25873
-            // https://github.com/dotnet/aspnetcore/discussions/25817
+            (exceptions ??= []).Add(exception);
+        }
+
+        try
+        {
             ((IDisposable)this).Dispose();
+        }
+        catch (Exception exception)
+        {
+            (exceptions ??= []).Add(exception);
         }
 
         GC.SuppressFinalize(this);
+
+        if (exceptions is [var singleException])
+        {
+            ExceptionDispatchInfo.Throw(singleException);
+        }
+
+        if (exceptions is not null)
+        {
+            throw new AggregateException(exceptions);
+        }
     }
 
     /// <summary>
@@ -118,12 +156,14 @@ public abstract class MvvmOwningComponentBase<TViewModel> : OwningComponentBase,
     /// </summary>
     protected override void OnInitialized()
     {
-        ViewModel.PropertyChanged += OnPropertyChanged;
+        _subscribedViewModel = ViewModel;
+        _subscribedViewModel.PropertyChanged += OnPropertyChanged;
+        ViewModelViews.Add(_subscribedViewModel);
         ViewModel.OnInitialized();
 
         // Automatically initialize two-way binding helper
         // It will detect and wire up EventCallback<T> parameters that follow the {PropertyName}Changed convention
-        _bindingHelper = new TwoWayBindingHelper<TViewModel>(this, ViewModel);
+        _bindingHelper = new TwoWayBindingHelper<TViewModel>(this, ViewModel, DispatchToRendererAsync);
         _bindingHelper.Initialize();
     }
 
@@ -193,6 +233,9 @@ public abstract class MvvmOwningComponentBase<TViewModel> : OwningComponentBase,
     /// <summary>
     /// Disposes the component and releases unmanaged resources.
     /// </summary>
+    /// <remarks>
+    /// The service scope is disposed even when the release of the View's subscriptions throws.
+    /// </remarks>
     /// <param name="disposing">True if called from the public Dispose method; false if called from a finalizer.</param>
     protected override void Dispose(bool disposing)
     {
@@ -201,37 +244,74 @@ public abstract class MvvmOwningComponentBase<TViewModel> : OwningComponentBase,
             return;
         }
 
-        if (disposing)
+        try
         {
-            ViewModel.PropertyChanged -= OnPropertyChanged;
-            if (ViewModel is ObservableRecipient observableRecipient)
+            if (disposing)
             {
-                observableRecipient.IsActive = false;
+                ReleaseViewModelSubscriptions();
             }
-
-            // Dispose two-way binding helper if it was initialized
-            _bindingHelper?.Dispose();
-            _bindingHelper = null;
         }
-
-        base.Dispose(disposing);
+        finally
+        {
+            base.Dispose(disposing);
+        }
     }
 
     /// <summary>
-    /// Disposes the component asynchronously and releases unmanaged resources for the scoped services.
+    /// Disposes the service scope asynchronously, if the component created one.
     /// </summary>
+    /// <remarks>
+    /// Override to add asynchronous cleanup, and call the base implementation. This runs after the View has released its
+    /// subscriptions to the ViewModel, and before <see cref="Dispose(bool)"/>.
+    /// </remarks>
     /// <returns>A <see cref="ValueTask"/> representing the asynchronous dispose operation.</returns>
-#pragma warning disable CS0114, CS0115
-    protected virtual async ValueTask DisposeAsyncCore()
-    {
-        if (ScopedServices is not IAsyncDisposable asyncDisposable)
-        {
-            return;
-        }
+    protected override ValueTask DisposeAsyncCore()
+        => base.DisposeAsyncCore();
 
-        await asyncDisposable.DisposeAsync();
+    /// <summary>
+    /// Releases the View's subscriptions to the ViewModel it subscribed to: the property change handler, the View's claim on a
+    /// recipient ViewModel (see <see cref="ViewModelViews"/>) and the two-way binding helper. A second call does nothing.
+    /// </summary>
+    /// <remarks>
+    /// The View never resolves a ViewModel here, because the scope can already be disposed. The binding helper is released
+    /// even when the ViewModel's deactivation throws.
+    /// </remarks>
+    private void ReleaseViewModelSubscriptions()
+    {
+        try
+        {
+            if (_subscribedViewModel is { } subscribedViewModel)
+            {
+                // Clear the field first, so that a second call cannot release the View's claim twice
+                _subscribedViewModel = null;
+                subscribedViewModel.PropertyChanged -= OnPropertyChanged;
+                ViewModelViews.Remove(subscribedViewModel);
+            }
+        }
+        finally
+        {
+            _bindingHelper?.Dispose();
+            _bindingHelper = null;
+        }
     }
-#pragma warning restore CS0114, CS0115
+
+    /// <summary>
+    /// Runs two-way binding work on the renderer's dispatcher, and passes an exception to the renderer.
+    /// </summary>
+    /// <param name="work">The work to run.</param>
+    /// <returns>A <see cref="Task"/> that completes when the work has run.</returns>
+    private Task DispatchToRendererAsync(Func<Task> work)
+        => InvokeAsync(async () =>
+        {
+            try
+            {
+                await work();
+            }
+            catch (Exception exception)
+            {
+                await DispatchExceptionAsync(exception);
+            }
+        });
 
     /// <summary>
     /// Handles property change notifications from the ViewModel and triggers a UI update.
