@@ -181,23 +181,21 @@ public class AsyncRelayCommandComponentTests : ComponentTestBase
         // Arrange
         var cut = Render<AsyncCommandTestView>();
         var viewModel = GetViewModel<AsyncCommandTestViewModel>();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.LoadDataGate = gate;
 
         // Act
-        // The click starts the command and returns at its first await, so the command's task exists at once. Waiting for
-        // IsRunning instead could miss the running state when the command completes before the first check
+        // The command waits for the gate, so the click returns while the command still runs
         cut.Find("#load-data").Click();
         var executionTask = viewModel.LoadDataCommand.ExecutionTask.ShouldNotBeNull();
-
-        Action accessViewModel = () =>
-        {
-            _ = viewModel.Result;
-            _ = viewModel.IsProcessing;
-            _ = viewModel.ExecutionCount;
-        };
+        var isCompletedBeforeRelease = executionTask.IsCompleted;
+        var isRunningBeforeRelease = viewModel.LoadDataCommand.IsRunning;
+        gate.SetResult();
+        await executionTask;
 
         // Assert
-        Should.NotThrow(accessViewModel, "ViewModel should be accessible while command is running");
-        await executionTask;
+        isCompletedBeforeRelease.ShouldBeFalse();
+        isRunningBeforeRelease.ShouldBeTrue();
         viewModel.Result.ShouldBe("Data loaded");
     }
 
