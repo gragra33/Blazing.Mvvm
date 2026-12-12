@@ -230,14 +230,17 @@ public class ViewDisposalBypassAnalyzer : DiagnosticAnalyzer
     private static bool InvocationReachesMvvmBaseDisposal(IInvocationOperation invocation, IMethodSymbol caller, bool? callerDisposing, BaseDisposalSearch search)
     {
         var disposing = FindPassedDisposing(invocation, caller, callerDisposing, search);
-        if (FindCalledMethod(invocation, search) is { } calledMethod && HasKnownBody(calledMethod, search))
+        var calledMethod = FindCalledMethod(invocation, search);
+        if (calledMethod is not null && HasKnownBody(calledMethod, search))
         {
             return ReachesMvvmBaseDisposal(calledMethod, disposing, search);
         }
 
-        // Any disposal method of the MVVM base runs its cleanup, also when the View's disposal method has the other name
+        // Any disposal method of the MVVM base runs its cleanup, also when the View's disposal method has the other name.
+        // Use the method that runs: for ((IDisposable)this).Dispose(), the bound method is on IDisposable, not on the MVVM base
         var target = invocation.TargetMethod;
-        var isMvvmBaseDisposal = IsMvvmBase(target.ContainingType, search.MvvmBases) && target.Name is "Dispose" or "DisposeAsync";
+        var runMethod = calledMethod ?? target;
+        var isMvvmBaseDisposal = IsMvvmBase(runMethod.ContainingType, search.MvvmBases) && runMethod.Name is "Dispose" or "DisposeAsync";
         return (target.Name == search.DisposalMethodName || isMvvmBaseDisposal) && disposing != false;
     }
 

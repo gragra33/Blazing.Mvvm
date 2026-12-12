@@ -3706,6 +3706,51 @@ namespace TestNamespace
         await VerifyCS.VerifyAnalyzerAsync(test, expected);
     }
 
+    [Theory]
+    [InlineData("MvvmComponentBase", "public async ValueTask {|#0:DisposeAsync|}()", "((IDisposable)this).Dispose();", false)]
+    [InlineData("MvvmComponentBase", "public async ValueTask {|#0:DisposeAsync|}()", "", true)]
+    [InlineData("MvvmLayoutComponentBase", "public async ValueTask {|#0:DisposeAsync|}()", "((IDisposable)this).Dispose();", false)]
+    [InlineData("MvvmLayoutComponentBase", "public async ValueTask {|#0:DisposeAsync|}()", "", true)]
+    public async Task ViewDisposeAsyncCallingInheritedDisposeThroughInterfaceCast_CountsBaseDispose(string mvvmBase, string declaration, string call, bool isReported)
+    {
+        // The View does not implement IDisposable itself, so the cast call runs the Dispose method of the MVVM base
+        var test = CreateSource(@"
+    public class MyView : " + mvvmBase + @"<TestViewModel>, IAsyncDisposable
+    {
+        " + declaration + @"
+        {
+            await Task.Yield();
+            " + call + @"
+        }
+    }");
+
+        DiagnosticResult[] expected = isReported
+            ? [new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed).WithLocation(0).WithArguments("MyView", "IAsyncDisposable", mvvmBase)]
+            : [];
+        await VerifyCS.VerifyAnalyzerAsync(test, expected);
+    }
+
+    [Fact]
+    public async Task OwningViewDisposeAsyncCallingInheritedDisposeThroughInterfaceCast_ReportsDiagnostic()
+    {
+        // Known limit: the cast call runs IDisposable.Dispose of OwningComponentBase, which is not an MVVM base and has no
+        // source here. So the call does not count, although that method calls the Dispose(bool) of MvvmOwningComponentBase
+        var test = CreateSource(@"
+    public class MyView : MvvmOwningComponentBase<TestViewModel>, IAsyncDisposable
+    {
+        public new async ValueTask {|#0:DisposeAsync|}()
+        {
+            await Task.Yield();
+            ((IDisposable)this).Dispose();
+        }
+    }");
+
+        var expected = new DiagnosticResult(DiagnosticDescriptors.ViewDisposalBypassed)
+            .WithLocation(0)
+            .WithArguments("MyView", "IAsyncDisposable", "MvvmOwningComponentBase");
+        await VerifyCS.VerifyAnalyzerAsync(test, expected);
+    }
+
     private const string IntOverloadCallingBase = "public void Dispose(bool disposing = true, int force = 0) => base.Dispose(disposing);";
     private const string IntOverloadSkippingBase = "public void Dispose(bool disposing = true, int force = 0) { }";
     private const string BoolOverloadCallingBase = "public void Dispose(bool disposing = true, bool force = false) => base.Dispose(disposing);";

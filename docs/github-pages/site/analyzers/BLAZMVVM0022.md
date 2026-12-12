@@ -130,6 +130,7 @@ The rule reads the calls in a method. It does not read control flow. These cases
 - A method in another assembly or project with the name of the disposal method counts, also when it skips the base. Only a call that passes `false` to it does not count.
 - The rule knows the `disposing` value only from a constant or from the `disposing` parameter. A value from a field, a local variable or a calculation counts as `true`.
 - The rule does not follow a virtual call in the MVVM base or in a method in another assembly.
+- In a View based on `MvvmOwningComponentBase`, a call to `((IDisposable)this).Dispose()` from the View's own `DisposeAsync` does not count, because that call runs `OwningComponentBase` code. The rule then gives a false report. Call `base.DisposeAsync()` instead.
 - A chain of more than 64 methods counts at that depth.
 - Rare shapes can also give a wrong result: a cast of `this` to a derived class, a generic or variant interface method, an iterator method, or a user-defined conversion of `this`.
 
