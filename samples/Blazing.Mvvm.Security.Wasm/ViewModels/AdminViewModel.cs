@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using Blazing.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -30,6 +31,7 @@ public sealed partial class AdminViewModel(AuthenticationStateProvider authProvi
     private bool _isAdmin;
 
     /// <inheritdoc />
+    [SuppressMessage("Usage", "BL0013:Subscribe to AuthenticationStateChanged", Justification = "The page has [Authorize]. Sign-out goes through the sign-out page, and AuthorizeRouteView removes this page when the user no longer meets its policy.")]
     public override async Task OnInitializedAsync()
     {
         var authState = await authProvider.GetAuthenticationStateAsync();

@@ -93,8 +93,8 @@ public static class CompilationEndAnalyzerVerifier<TAnalyzer>
 
         var additionalAssemblies = new[]
         {
-            ResolveFrameworkAssembly("Microsoft.AspNetCore.App.Ref", "net8.0", "Microsoft.AspNetCore.Components.dll"),
-            ResolveFrameworkAssembly("Microsoft.AspNetCore.App.Ref", "net8.0", "Microsoft.Extensions.DependencyInjection.Abstractions.dll"),
+            ResolveFrameworkAssembly("Microsoft.AspNetCore.App.Ref", "net10.0", "Microsoft.AspNetCore.Components.dll"),
+            ResolveFrameworkAssembly("Microsoft.AspNetCore.App.Ref", "net10.0", "Microsoft.Extensions.DependencyInjection.Abstractions.dll"),
             ResolvePackageAssembly("communitytoolkit.mvvm", "8.4.2", "lib", "net8.0", "CommunityToolkit.Mvvm.dll"),
             typeof(Enumerable).Assembly.Location,
             typeof(PropertyChangedEventHandler).Assembly.Location,

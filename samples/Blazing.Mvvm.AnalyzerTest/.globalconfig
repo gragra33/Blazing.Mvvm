@@ -1,0 +1,6 @@
+# Global analyzer config: it applies to all syntax trees, also the generated Razor files under obj/.
+# Sections in .editorconfig apply only to files under this folder, so they do not change a diagnostic
+# that Razor reports from a generated file. BLAZMVVM0021 for Components/Test021Component.razor is such a diagnostic.
+is_global = true
+
+dotnet_diagnostic.BLAZMVVM0021.severity = warning

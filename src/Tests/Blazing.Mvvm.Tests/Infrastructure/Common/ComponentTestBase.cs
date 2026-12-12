@@ -20,9 +20,8 @@ public abstract class ComponentTestBase : BunitContext
         _autoMocker = AutoMockerFactory();
         Services.AddFallbackServiceProvider(new MockServiceProvider(_autoMocker));
         
-#if NET10_0
-        // For .NET 10.0, manually register ComponentsMetrics service as singleton
-        // This is required by the Blazor renderer in .NET 10.0
+        // Manually register ComponentsMetrics service as singleton
+        // This is required by the Blazor renderer in .NET 10.0 and later
         try
         {
             var componentsMetricsType = Type.GetType("Microsoft.AspNetCore.Components.ComponentsMetrics, Microsoft.AspNetCore.Components");
@@ -35,7 +34,6 @@ public abstract class ComponentTestBase : BunitContext
         {
             // Ignore if the type doesn't exist or can't be loaded
         }
-#endif
     }
 
     /// <summary>

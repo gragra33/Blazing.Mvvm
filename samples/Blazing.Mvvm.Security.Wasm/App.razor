@@ -6,11 +6,8 @@
                 <text>Checking authorization...</text>
             </Authorizing>
             <NotAuthorized>
-                @if (context.User.Identity?.IsAuthenticated != true)
-                {
-                    <RedirectToLogin />
-                }
-                else
+                @* MainLayoutViewModel sends a user who is not signed in to the login page *@
+                @if (context.User.Identity?.IsAuthenticated == true)
                 {
                     <p role="alert">You are not authorized to access this resource.</p>
                 }

@@ -31,6 +31,12 @@ public class AsyncCommandTestViewModel : ViewModelBase
         set => SetProperty(ref _executionCount, value);
     }
 
+    /// <summary>
+    /// Gets or sets a gate that <see cref="LoadDataCommand"/> waits for in place of its delay. Only the test that checks
+    /// that a click does not block sets it.
+    /// </summary>
+    public TaskCompletionSource? LoadDataGate { get; set; }
+
     public IAsyncRelayCommand LoadDataCommand { get; }
     public IAsyncRelayCommand<string> ProcessCommand { get; }
     public IAsyncRelayCommand FastCommand { get; }
@@ -41,7 +47,7 @@ public class AsyncCommandTestViewModel : ViewModelBase
         LoadDataCommand = new AsyncRelayCommand(async () =>
         {
             IsProcessing = true;
-            await Task.Delay(100);
+            await (LoadDataGate?.Task ?? Task.Delay(100));
             Result = "Data loaded";
             ExecutionCount++;
             IsProcessing = false;

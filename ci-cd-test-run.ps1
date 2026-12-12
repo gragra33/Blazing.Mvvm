@@ -5,7 +5,7 @@
 .DESCRIPTION
     Validates and executes GitHub Actions workflows locally using actionlint (static analysis)
     and act (Docker-based execution). Mirrors exactly what runs on GitHub Actions, including
-    all three .NET SDK versions required for cross-platform assembly resolution in analyzer tests.
+    both .NET SDK versions required for cross-platform assembly resolution in analyzer tests.
 
 .PARAMETER Mode
     dry      - Validate YAML + act dry-run only (no Docker execution, fastest)
@@ -214,8 +214,8 @@ if ($Mode -in @('ci', 'all') -and $dockerAvailable -and $hasAct) {
                 # Parse results — wrap in @() to ensure array even with 0 or 1 match
                 $jobSucceeded = @($outLines | Where-Object { $_ -match '🏁.*Job succeeded' })
                 $jobFailed    = @($outLines | Where-Object { $_ -match '🏁.*Job failed' })
-                $testPassed   = @($outLines | Where-Object { $_ -match 'Passed!.*Failed:\s+0' })
-                $testFailed   = @($outLines | Where-Object { $_ -match 'Failed!.*Failed:\s+[^0]' })
+                $testPassed   = @($outLines | Where-Object { $_ -match 'Test run summary: Passed!' })
+                $testFailed   = @($outLines | Where-Object { $_ -match 'Test run summary: Failed!' })
 
                 Write-Host ''
                 if ($testPassed.Count -gt 0) {

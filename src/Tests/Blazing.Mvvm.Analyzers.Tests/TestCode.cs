@@ -141,7 +141,11 @@ namespace Blazing.Mvvm.Components
 
         public System.Threading.Tasks.ValueTask DisposeAsync() => default;
 
-        protected virtual System.Threading.Tasks.ValueTask DisposeAsyncCore() => default;
+        protected override System.Threading.Tasks.ValueTask DisposeAsyncCore() => default;
+
+        protected override void Dispose(bool disposing)
+        {
+        }
     }
 
     public abstract class MvvmLayoutComponentBase<TViewModel> : LayoutComponentBase, System.IDisposable, System.IAsyncDisposable

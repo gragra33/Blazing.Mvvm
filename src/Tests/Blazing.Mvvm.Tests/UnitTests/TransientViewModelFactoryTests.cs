@@ -212,7 +212,6 @@ public class TransientViewModelFactoryTests
         isFactoryInvoked.ShouldBeFalse();
     }
 
-#if NET10_0_OR_GREATER
     /// <summary>
     /// Tests that a ViewModel whose dependency inherits the resolving key is left to the container, because the factory would
     /// otherwise silently inject the unkeyed registration.
@@ -236,7 +235,6 @@ public class TransientViewModelFactoryTests
         provider.GetRequiredKeyedService<IDisposalTrackingViewModel>("Key")
             .ShouldBeOfType<InheritedKeyDisposalTrackingViewModel>().Dependency.ShouldBeSameAs(keyed);
     }
-#endif
 
     /// <summary>
     /// Tests that a ViewModel with more than one public constructor is left to the container, so the View gets the same

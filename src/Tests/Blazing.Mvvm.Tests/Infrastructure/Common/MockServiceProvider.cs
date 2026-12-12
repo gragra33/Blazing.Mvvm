@@ -43,13 +43,17 @@ public class MockServiceProvider : IServiceProvider
             return null;
         }
 
-#if NET10_0
-        // Handle ComponentsMetrics service for .NET 10.0
+        // Handle ComponentsMetrics service for .NET 10.0 and later
         if (serviceType.Name == "ComponentsMetrics")
         {
             return null; // Return null to indicate it's not available
         }
-#endif
+
+        // ASP.NET Core 11 resolves IComponentPropertyActivator; a mock would skip property injection, so Blazor must use its default
+        if (serviceType.Name == "IComponentPropertyActivator")
+        {
+            return null;
+        }
 
         // Create real instances of ViewModels and not mock them.
         if (!serviceType.IsAbstract && serviceType.IsAssignableTo(typeof(IViewModelBase)) && !_autoMocker.ResolvedObjects.ContainsKey(serviceType))

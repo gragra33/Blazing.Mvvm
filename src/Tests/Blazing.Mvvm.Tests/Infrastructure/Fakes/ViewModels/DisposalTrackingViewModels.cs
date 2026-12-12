@@ -210,7 +210,6 @@ public sealed class KeyedDependentDisposalTrackingViewModel([FromKeyedServices("
     public DisposalTrackingDependency Dependency { get; } = dependency;
 }
 
-#if NET10_0_OR_GREATER
 /// <summary>
 /// A disposal-tracking ViewModel whose dependency inherits the key the ViewModel was resolved with.
 /// </summary>
@@ -222,7 +221,6 @@ public sealed class InheritedKeyDisposalTrackingViewModel([FromKeyedServices] Di
     /// </summary>
     public DisposalTrackingDependency Dependency { get; } = dependency;
 }
-#endif
 
 /// <summary>
 /// A disposal-tracking ViewModel that receives its own service key, which only the container can supply.

@@ -175,27 +175,28 @@ public class AsyncRelayCommandComponentTests : ComponentTestBase
     /// <summary>
     /// Verifies that UI updates don't block command execution.
     /// </summary>
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task WhenCommandExecutes_ThenUIUpdatesAreNonBlocking()
     {
         // Arrange
         var cut = Render<AsyncCommandTestView>();
         var viewModel = GetViewModel<AsyncCommandTestViewModel>();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.LoadDataGate = gate;
 
         // Act
+        // The command waits for the gate, so the click returns while the command still runs
         cut.Find("#load-data").Click();
-        cut.WaitForState(() => viewModel.LoadDataCommand.IsRunning);
-
-        Action accessViewModel = () =>
-        {
-            _ = viewModel.Result;
-            _ = viewModel.IsProcessing;
-            _ = viewModel.ExecutionCount;
-        };
+        var executionTask = viewModel.LoadDataCommand.ExecutionTask.ShouldNotBeNull();
+        var isCompletedBeforeRelease = executionTask.IsCompleted;
+        var isRunningBeforeRelease = viewModel.LoadDataCommand.IsRunning;
+        gate.SetResult();
+        await executionTask.WaitAsync(Xunit.TestContext.Current.CancellationToken);
 
         // Assert
-        Should.NotThrow(accessViewModel, "ViewModel should be accessible while command is running");
-        await viewModel.LoadDataCommand.ExecutionTask.ShouldNotBeNull();
+        isCompletedBeforeRelease.ShouldBeFalse();
+        isRunningBeforeRelease.ShouldBeTrue();
+        viewModel.Result.ShouldBe("Data loaded");
     }
 
     /// <summary>

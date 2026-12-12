@@ -78,7 +78,7 @@ Shared utility components and helpers used across the sample projects:
 
 ## Running samples with different .NET versions
 
-Most sample projects support multi-targeting across .NET 8, .NET 9, and .NET 10.
+Most sample projects support multi-targeting across .NET 10 and .NET 11.
 
 Typical workflow:
 
