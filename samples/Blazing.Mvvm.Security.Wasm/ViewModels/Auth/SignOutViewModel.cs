@@ -18,6 +18,11 @@ public sealed partial class SignOutViewModel(LocalAuthStateProvider authProvider
     private int _remainingSeconds = 5;
     private bool _hasLoggedOut; // Prevent multiple logout calls
 
+    /// <summary>
+    /// Whether the View released this ViewModel. The View can release it while the logout runs, before the countdown starts.
+    /// </summary>
+    private volatile bool _isDisposed;
+
 
     /// <summary>
     /// Gets or sets the current session time as a formatted string.
@@ -50,7 +55,12 @@ public sealed partial class SignOutViewModel(LocalAuthStateProvider authProvider
         {
             _hasLoggedOut = true;
             await authProvider.LogoutAsync();
-            StartCountdown();
+
+            // A ViewModel that was disposed during the logout must not start a timer that nothing stops
+            if (!_isDisposed)
+            {
+                StartCountdown();
+            }
         }
         await base.OnInitializedAsync();
     }
@@ -77,6 +87,12 @@ public sealed partial class SignOutViewModel(LocalAuthStateProvider authProvider
     /// <param name="e">The elapsed event arguments.</param>
     private void OnCountdownTick(object? sender, ElapsedEventArgs e)
     {
+        if (_isDisposed)
+        {
+            _countdownTimer?.Stop();
+            return;
+        }
+
         _remainingSeconds--;
         TimeLeft = _remainingSeconds;
         NotifyStateChanged();
@@ -116,6 +132,7 @@ public sealed partial class SignOutViewModel(LocalAuthStateProvider authProvider
     {
         if (disposing)
         {
+            _isDisposed = true;
             _countdownTimer?.Stop();
             _countdownTimer?.Dispose();
         }
