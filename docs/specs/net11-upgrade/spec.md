@@ -122,5 +122,5 @@ The user decided: fix every item of the review in this branch, so that the fixes
 
 - **A1.** `setup-dotnet` with `11.0.x` resolves to the .NET 11 GA SDK.
 - **A2.** Removing `net8.0` and `net9.0` is a breaking change for consumers on those versions. The user chose version 4.0, so `src/version.json` changes from 3.3 to 4.0.
-- **A3.** The MAUI Android, iOS and Mac Catalyst builds are not checked on this machine. The CI workflow does not build the samples.
+- **A3.** The MAUI iOS and Mac Catalyst builds are not checked on this machine. CI builds them (R36), but does not run them.
 - **A4.** The runtime behavior of the Avalonia sample with Avalonia 12 is checked only by a build and, if possible, a manual start.

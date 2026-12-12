@@ -32,24 +32,24 @@ XML docs that describe .NET 8 behavior change with the guards: `MvvmComponentBas
 
 ## 2. Packages (R6 to R9)
 
-Rule for the libraries (R7): a package in the dependency graph of a library in `src/Libraries` keeps the minimum version per target framework in `src/Directory.Packages.props`. For `net10.0` that is the current minimum, 10.0.10. For `net11.0` it is `11.0.0`. `dotnet pack` writes pinned transitive packages into the nuspec, so `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Logging` and the other `Microsoft.Extensions.*` packages in `src/Directory.Packages.props` also stay at 10.0.10 for net10.0 [review finding 2]. All other packages take the latest compatible version.
+Rule for the libraries (R7): a package in the dependency graph of a library in `src/Libraries` keeps the minimum version per target framework in `src/Directory.Packages.props`. For `net10.0` that is 10.0.16, the first release without GHSA-rqwp-67g9-2w53. For `net11.0` it is 11.0.1, the latest servicing release; the advisory does not cover 11.0 (R23). `dotnet pack` writes pinned transitive packages into the nuspec, so `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Logging` and the other `Microsoft.Extensions.*` packages in `src/Directory.Packages.props` also stay at 10.0.16 for net10.0 [review finding 2]. All other packages take the latest compatible version.
 
-Three props files set the versions:
+Two props files set the versions (a third, `src/Tests/Directory.Packages.props`, was removed by R23):
 
 | File | Role |
 | --- | --- |
-| `src/Directory.Packages.props` | The library minimums (net10.0 10.0.10, net11.0 11.0.0) and every version that is the same for all projects. |
-| `src/Tests/Directory.Packages.props` (new) | Imports the parent file. Raises the net10.0 group of `Microsoft.AspNetCore.Components.*` and `Microsoft.Extensions.*` to 10.0.15. bunit 2.15.2 for net10.0 needs 10.0.13 or later, and a lower pin gives NU1109 [T: review]. This is the same pattern as `samples/Directory.Packages.props`. |
-| `samples/Directory.Packages.props` | Imports the `src` file. Raises the net10.0 group to 10.0.15 for the samples, as today. |
+| `src/Directory.Packages.props` | The library minimums (net10.0 10.0.16, net11.0 11.0.1) and every version that is the same for all projects. |
+| `src/Tests/Directory.Packages.props` | **Removed** (R23). It raised the net10.0 group to 10.0.15 only because the library minimum was lower. `src/Tests` now uses the `src` file. |
+| `samples/Directory.Packages.props` | Imports the `src` file and sets no version (R23). |
 
 ### Library dependencies (`src/Directory.Packages.props`)
 
 | Package | net10.0 | net11.0 | Note |
 | --- | --- | --- | --- |
-| Microsoft.AspNetCore.Components.Web | 10.0.10 | 11.0.0 | Minimum kept (R7). |
-| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.10 | 11.0.0 | Now per framework. bunit 2.15.2 for net11 needs 11.0.0 [S: nuspec], and transitive pinning gives NU1109 if the pin is lower. |
-| Microsoft.Extensions.Logging.Abstractions | 10.0.10 | 11.0.0 | Same. |
-| Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.Logging | 10.0.10 | 11.0.0 | In the library graph through `Components.Web`. |
+| Microsoft.AspNetCore.Components.Web | 10.0.16 | 11.0.1 | Minimum kept (R7). |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | 11.0.1 | Now per framework. bunit 2.15.2 for net11 needs 11.0.0 or later [S: nuspec], and transitive pinning gives NU1109 if the pin is lower. |
+| Microsoft.Extensions.Logging.Abstractions | 10.0.16 | 11.0.1 | Same. |
+| Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.Logging | 10.0.16 | 11.0.1 | In the library graph through `Components.Web`. |
 | CommunityToolkit.Mvvm | 8.4.2 | 8.4.2 | Already latest. |
 
 `Microsoft.Extensions.Hosting.Abstractions` is not a library dependency. Only `HybridSample.Blazor.Core.csproj:17` uses it. It follows the sample rule below.
@@ -71,11 +71,11 @@ Rejected: Roslyn 5.12.0. It breaks the analyzer for every consumer on a .NET 10 
 | xunit | 2.9.3 | **xunit.v3 4.0.4** (Microsoft.Testing.Platform v2) | See the decision below. |
 | xunit.runner.visualstudio | 3.1.5 | **removed** | VSTest adapter. Not used in MTP mode. Without it the MTP command still passes all tests and writes the `.trx` files [T: review]. |
 | Microsoft.NET.Test.Sdk | 18.8.1 | **removed** | VSTest host. Same reason. |
-| bunit, bunit.web.query | 2.7.2 | 2.15.2 | Has net10.0 and net11.0 groups [S]. For net10.0 it needs ASP.NET Core 10.0.13 or later, so the tests props file raises net10.0 to 10.0.15. Holding bunit at 2.11.3 (the newest that accepts 10.0.10) fails with `TypeLoadException` against AngleSharp 1.11.0 [T: review]. |
-| AngleSharp | 1.5.2 | 1.11.0 | Transitive pin for bunit. bunit 2.15.2 was built against 1.10.1; 1.11.0 passes the tests [T: review]. |
+| bunit, bunit.web.query | 2.7.2 | 2.15.2 | Has net10.0 and net11.0 groups [S]. For net10.0 it needs ASP.NET Core 10.0.13 or later, which the library minimum 10.0.16 meets (R23). Holding bunit at 2.11.3 (the newest that accepts 10.0.10) fails with `TypeLoadException` against AngleSharp 1.11.0 [T: review]. |
+| AngleSharp | 1.5.2 | 1.11.1 | Transitive pin for bunit. bunit 2.15.2 was built against 1.10.1; 1.11.x passes the tests [T: review]. |
 | Moq.AutoMock | 4.0.2 | 4.0.3 | |
 | Shouldly | 4.3.0 | 4.3.0 | Already latest stable. |
-| System.Security.Cryptography.Pkcs | 9.0.23 | Latest that restores with no audit warning (11.0.0, else 10.0.15) | Keep the pin. Without it, 9.0.6 comes in transitively with NU1902/NU1903 [T]. |
+| System.Security.Cryptography.Pkcs | 9.0.23 | 11.0.1 | Keep the pin. Without it, 9.0.6 comes in transitively with NU1902/NU1903 [T]. |
 
 Decision (the user's choice): xunit v3 on Microsoft.Testing.Platform (MTP).
 
@@ -90,28 +90,28 @@ Known regression to resolve (resolved, see section 7): `FetchDataTests` "ShouldS
 
 Rejected: `xunit.v3.mtp-off` with VSTest. It keeps the CI arguments, but the user chose MTP. Rejected: stay on xunit 2.9.3. The user asked for the latest major versions.
 
-Analyzer tests compile their test code against `ReferenceAssemblies.Net.Net80` and ASP.NET Core 8.0.0 packages (`AnalyzerTestReferenceAssemblies.cs:7-14`). Move them to `Net.Net100` and ASP.NET Core 10.0.10, the lowest version that the library now supports. `Microsoft.CodeAnalysis.Analyzer.Testing` 1.1.4 has `Net100` [T: research].
+Analyzer tests compile their test code against `ReferenceAssemblies.Net.Net80` and ASP.NET Core 8.0.0 packages (`AnalyzerTestReferenceAssemblies.cs:7-14`). Move them to `Net.Net100` and ASP.NET Core 10.0.16 (R23), the lowest version that the library now supports. `Microsoft.CodeAnalysis.Analyzer.Testing` 1.1.4 has `Net100` [T: research].
 
 ### Samples and hybrid hosts
 
 | Package | Old | New | Notes |
 | --- | --- | --- | --- |
-| Microsoft.AspNetCore.Components.* (samples, `samples/Directory.Packages.props`) | net10 10.0.15 | net10 10.0.15, net11 11.0.0 | Remove the net8 and net9 groups. net11 uses the `src` value 11.0.0, which is the latest. |
-| Microsoft.Maui.Controls, Microsoft.AspNetCore.Components.WebView.Maui | 10.0.0 | net10 10.0.130, net11 11.0.10 | 11.0.10 has net11 assets only [S]. |
-| Microsoft.AspNetCore.Components.WebView.Wpf, .WindowsForms | 10.0.0 | net10 10.0.130, net11 11.0.10 | Same [S] [T]. |
-| Microsoft.AspNetCore.Components.WebView | 10.0.0 | net10 10.0.15, net11 11.0.0 | |
-| Microsoft.Extensions.Logging.Debug, Microsoft.Extensions.Hosting, Microsoft.Extensions.Hosting.Abstractions | 10.0.10 | net10 10.0.15, net11 11.0.0 | `src` props: net10 10.0.10, net11 11.0.0. `samples` props: net10 group raised to 10.0.15. `Hosting` 10.0.15 needs `Hosting.Abstractions` 10.0.15 or later, so both move together [review finding 2]. |
-| Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.Logging | 10.0.10 | net10 10.0.15, net11 11.0.0 | Same split: 10.0.10 in `src` (library graph), 10.0.15 in the `samples` net10 group, as today. |
-| Microsoft.AspNetCore.WebUtilities, WebAssembly.*, Components.Authorization | net10 10.0.10 or 10.0.15 | net10 unchanged, net11 11.0.0 | |
-| Microsoft.EntityFrameworkCore.InMemory | 9.0.0 | net10 10.0.15, net11 11.0.0 | 11.0.0 has net11 assets only [T]. |
+| Microsoft.AspNetCore.Components.* (samples, `samples/Directory.Packages.props`) | net10 10.0.15 | net10 10.0.16, net11 11.0.1 | Remove the net8 and net9 groups. The samples use the `src` values (R23). |
+| Microsoft.Maui.Controls, Microsoft.AspNetCore.Components.WebView.Maui | 10.0.0 | net10 10.0.130, net11 11.0.20 | 11.0.x has net11 assets only [S]. |
+| Microsoft.AspNetCore.Components.WebView.Wpf, .WindowsForms | 10.0.0 | net10 10.0.130, net11 11.0.20 | Same [S] [T]. |
+| Microsoft.AspNetCore.Components.WebView | 10.0.0 | net10 10.0.16, net11 11.0.1 | |
+| Microsoft.Extensions.Logging.Debug, Microsoft.Extensions.Hosting, Microsoft.Extensions.Hosting.Abstractions | 10.0.10 | net10 10.0.16, net11 11.0.1 | From the `src` props (R23). `Hosting` and `Hosting.Abstractions` move together [review finding 2]. |
+| Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.Logging | 10.0.10 | net10 10.0.16, net11 11.0.1 | From the `src` props (R23). |
+| Microsoft.AspNetCore.WebUtilities, WebAssembly.*, Components.Authorization | net10 10.0.10 or 10.0.15 | net10 10.0.16, net11 11.0.1 | |
+| Microsoft.EntityFrameworkCore.InMemory | 9.0.0 | net10 10.0.16, net11 11.0.1 | 11.0.x has net11 assets only [T]. |
 | Avalonia, .Desktop, .Markup.Xaml.Loader, .Themes.Fluent, .Themes.Simple | 11.2.0 | 12.2.1 | See the decision below. |
 | Avalonia.Diagnostics | 11.2.0 | **removed** | No 12.x. The sample does not call `AttachDevTools` [C]. |
 | Avalonia.ReactiveUI | 11.2.0 | **removed** | No 12.x. The sample uses no ReactiveUI code. It used only `DynamicData` `AddRange`, which comes in transitively [T]. |
 | Tmds.DBus.Protocol | 0.21.3 | **removed** | Avalonia 12.2.1 depends on 0.94.1, which has no audit warning [T]. The pin is not necessary. |
-| Refit | 7.2.22 | 17.1.0 | Add `Refit.Reflection` 17.1.0 to the four hosts that call `RestService.For<T>` [T]. |
+| Refit | 7.2.22 | 18.2.1 | Add `Refit.Reflection` 18.2.1 to the four hosts that call `RestService.For<T>` [T]. 18.2.1 fixes three advisories that affect 17.1.0, published on 2026-12-11: GHSA-6c3c-gqqg-3w6c, GHSA-mrw5-f9mv-7w4v and GHSA-9j67-h845-c745 (request host and path changes, and a redirect that bypasses origin limits). Refit 18 changes some defaults, such as response size limits. With both interfaces, 17.1.0 and 18.2.1 send the same request URLs and headers on both frameworks [T: design review]. Reddit answers 403 to this machine on both versions, so the run check is: the same result as before the update. `IContactsService` has no registration in a host. |
 | Markdig | 0.37.0 | 1.6.0 | `Markdown.ToHtml` is unchanged [T]. |
 | Nito.AsyncEx.Coordination | 1.0.2 | 5.1.2 | `AsyncLock` has no breaking change [S] [T]. |
-| Microsoft.SourceLink.GitHub | 10.0.303 | 11.0.100 | Needs SDK 10 or later [T]. |
+| Microsoft.SourceLink.GitHub | 10.0.303 | 11.0.101 | Needs SDK 10 or later [T]. |
 | Nerdbank.GitVersioning | 3.10.91 | 3.10.94 | |
 
 Decision: Avalonia 12. `Baksteen.Avalonia.Blazor/BlazorWebView.cs:194` replaces `_blazorWebView.RootComponents.AddRange(...)` and `using DynamicData;` with a `foreach` loop that calls `Add`. This compiles on Avalonia 12 for both Windows frameworks [T]. If the XAML fails to build under compiled bindings (now the default), add `x:DataType` to the failing views. Do not turn compiled bindings off for the whole project unless more than a few views fail.
@@ -294,7 +294,7 @@ Source: review comment by gragra33 on PR #85, 2026-12-11, tested at `a801be5`. R
 
 - **R26:** the 5 `StateHasChanged()` calls are removed; no BLAZMVVM diagnostic depended on them. BLAZMVVM0021 never showed because .NET 11 Razor reports it from a generated file, and `.editorconfig` sections do not reach generated files (section 4). A new `.globalconfig` in the AnalyzerTest sample sets only BLAZMVVM0021 to warning. The README and the `.editorconfig` comment are corrected. Warnings: 31 to 27, all intended.
 - **R27:** the WebView2 package adds a reference to its WPF control, which conflicts on WindowsBase. A target in both Avalonia projects removes that reference: 0 MSB3277, and the app renders on both frameworks.
-- **R28:** two causes. Nerdbank.GitVersioning set `versionCode` to 0, so `samples/Directory.Build.props` sets `NBGV_SetMauiVersionProperties=false`. And `RunAOTCompilation=true` gives XA1044 on net11 Android, which uses the CoreCLR runtime, so it applies to `net10.0-` only. Both MAUI projects build for Windows and Android on both frameworks. CI also builds iOS (simulator) and Mac Catalyst (`build-apple-samples`), but does not run them; the docs say so.
+- **R28:** two causes. Nerdbank.GitVersioning set `versionCode` to 0, so `samples/Directory.Build.props` sets `NBGV_SetMauiVersionProperties=false`. And `RunAOTCompilation=true` gives XA1044 on net11 Android, which uses the CoreCLR runtime, so it applies to `net10.0-` only. Both MAUI projects build for Windows and Android on both frameworks. CI also builds iOS (a device build without signing) and Mac Catalyst (`build-apple-samples`), but does not run them; the docs say so.
 - **R34:** `RedirectToLogin` is removed: it reloaded the whole page, which dropped the in-memory session. The redirect in `MainLayoutViewModel` stays.
 - **R36:** push paths also include `samples/**`. The hybrid job builds the MAUI projects per framework, for Windows and Android.
 - **Other changes:** WebApp `Program.cs` called `await app.RunAsync();` twice; one is removed. `LocalAuthStateProvider.LogoutAsync` gets the same BL0013 `SuppressMessage` as `LoginAsync`, because a full rebuild failed on it.
@@ -428,9 +428,9 @@ Source: review comment by gragra33 on PR #85, 2026-12-11, tested at `a801be5`. R
 | T6 | R13, D2 | Run the two CI `dotnet test` commands from `ci-cd.yml` exactly, in MTP mode with `--report-xunit-trx`. Four `.trx` files exist (2 projects x 2 frameworks), and none overwrote another. Also run a failing test once and check that the exit code is not 0. | Check |
 | T6a | `ci-cd-test-run.ps1` | Run the new pass and fail patterns against the captured MTP output of T6 (a passing and a failing run). | Check |
 | T7 | AC1, R9 | `dotnet build src/Blazing.Mvvm.slnx -c Release`: no warnings, no NU190x. This includes the analyzer test project, which turns off `TreatWarningsAsErrors` (xUnit1051). | Build |
-| T8 | R5, R7, R17 | `dotnet pack` the two libraries. Inspect the `lib` folders (net10.0 and net11.0 only). Read the nuspec dependency groups: net10.0 at 10.0.10, net11.0 at 11.0.0. Compare the public types and members of the net10.0 assembly before and after with a reflection dump. | Check |
+| T8 | R5, R7, R17 | `dotnet pack` the two libraries. Inspect the `lib` folders (net10.0 and net11.0 only). Read the nuspec dependency groups: net10.0 at 10.0.16, net11.0 at 11.0.1 (R23). Compare the public types and members of the net10.0 assembly before and after with a reflection dump. | Check |
 | T9 | R8 | The analyzer DLL references `Microsoft.CodeAnalysis` 5.0.0.0 (inspect the assembly references). | Check |
-| T10 | R1 to R3, R6, AC4 | Build each sample solution in AC4. MAUI: build the Windows framework only. | Build |
+| T10 | R1 to R3, R6, AC4 | Build each sample solution in AC4. MAUI: build the Windows and Android frameworks (R28); CI builds iOS and Mac Catalyst (R36). | Build |
 | T11 | Avalonia 12 | Start the Avalonia sample on net11.0-windows and see the Blazor view render, if the machine allows. | Runtime |
 | T12 | R10, R11, R13, AC5 | actionlint on both workflows (Docker image `rhysd/actionlint`). | Lint |
 | T12a | R12 | Local `docfx metadata docs/github-pages/docfx.json` and `docfx build` with DocFX 2.82.0 (tool path in the scratchpad, not a global install). Both succeed. | Check |
@@ -473,4 +473,5 @@ The CI workflow and DocFX run on GitHub. Their run on GitHub is not possible fro
 - The library minimum is 10.0.16 for net10.0 and 11.0.1 for net11.0 (R23, a security fix), and the tests run on those versions. A consumer on an older 10.0.x or 11.0.0 must update ASP.NET Core to use the 4.0 package.
 - `global.json` switches `dotnet test` to MTP for the whole repository, including the samples folders. A developer on an SDK older than 10 cannot run `dotnet test`. The target frameworks need SDK 10 or later in any case.
 - `EditContext.Validate()` is obsolete in .NET 11. The library does not call it, but its consumers can get CS0618 when they move to net11.0.
-- T9 inspects the analyzer's Roslyn reference. No check loads the analyzer in an SDK 10 compiler, because only SDK 11 is installed and CI builds with SDK 11.
+- `TwoWayBindingHelper` discards the task that dispatches a change to the renderer. If `DispatchExceptionAsync` itself throws, for example after the renderer is disposed, that exception is not observed. This is rare and stops nothing, so it is a known limit (self-review of PR #85, Opus nit 5).
+- T9 inspects the analyzer's Roslyn reference. CI builds with SDK 11 only. The self-review of PR #85 loaded the analyzer in the Roslyn 5.0.0 compiler twice: the Opus reviewer used the `Microsoft.Net.Compilers.Toolset` 5.0.0 package (the compiler of SDK 10.0.100) under the netcore and the net472 hosts, and the Fable reviewer built a net10.0 consumer with a temporary SDK 10.0.100 install: no CS9057 and no AD0001, and BLAZMVVM0022 reported as expected [T].
