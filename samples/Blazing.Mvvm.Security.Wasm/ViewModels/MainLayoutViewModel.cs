@@ -86,10 +86,23 @@ public sealed partial class MainLayoutViewModel : ViewModelBase
     private async Task RedirectIfUnauthenticatedAsync(Task<AuthenticationState>? authStateTask = null)
     {
         var authState = await (authStateTask ?? _authStateProvider.GetAuthenticationStateAsync());
-        if (authState.User.Identity?.IsAuthenticated != true)
+        var relativeUrl = _navigationManager.ToBaseRelativePath(_navigationManager.Uri);
+
+        // The layout also wraps the login and sign-out pages, so a redirect from them would nest the return URL
+        if (authState.User.Identity?.IsAuthenticated != true && !IsAuthPage(relativeUrl))
         {
-            var returnUrl = Uri.EscapeDataString(_navigationManager.ToBaseRelativePath(_navigationManager.Uri));
-            _navigationManager.NavigateTo($"login?returnUrl={returnUrl}");
+            _navigationManager.NavigateTo($"login?returnUrl={Uri.EscapeDataString(relativeUrl)}");
         }
+    }
+
+    /// <summary>
+    /// Determines whether a base-relative URL is the login or the sign-out page. The check ignores the query, the fragment,
+    /// a <c>/</c> at either end of the path, and the case.
+    /// </summary>
+    /// <param name="relativeUrl">The base-relative URL.</param>
+    private static bool IsAuthPage(string relativeUrl)
+    {
+        var path = relativeUrl.Split('?', '#')[0].Trim('/');
+        return path.Equals("login", StringComparison.OrdinalIgnoreCase) || path.Equals("signout", StringComparison.OrdinalIgnoreCase);
     }
 }
