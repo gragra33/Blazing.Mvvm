@@ -62,6 +62,48 @@ public partial class ViewModelReleaseTests : BunitContext
     }
 
     /// <summary>
+    /// Tests that an owning View whose release of subscriptions and scope disposal both throw on a direct <c>Dispose</c>
+    /// reports both failures, and still disposes the scope.
+    /// </summary>
+    [Fact]
+    public void GivenReleaseAndScopeBothThrowing_WhenOwningViewDisposed_ThenBothFailuresReported()
+    {
+        // Arrange
+        var failures = AddThrowingReleaseServices(isReleaseThrowing: true, isScopeThrowing: true);
+        var view = Render<ThrowingReleaseOwningView>().Instance;
+
+        // Act
+        var exception = Should.Throw<AggregateException>(() => ((IDisposable)view).Dispose());
+
+        // Assert
+        exception.InnerExceptions.Count.ShouldBe(2);
+        exception.InnerExceptions[0].ShouldBeSameAs(failures.ReleaseFailure);
+        exception.InnerExceptions[1].ShouldBeSameAs(failures.ScopeFailure);
+        failures.IsScopeDisposed.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// Tests that an owning View rethrows a single failure of a direct <c>Dispose</c> as it is.
+    /// </summary>
+    /// <param name="isReleaseThrowing">Whether the release of subscriptions throws rather than the scope disposal.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GivenReleaseOrScopeThrowing_WhenOwningViewDisposed_ThenFailureRethrownUnwrapped(bool isReleaseThrowing)
+    {
+        // Arrange
+        var failures = AddThrowingReleaseServices(isReleaseThrowing, isScopeThrowing: !isReleaseThrowing);
+        var view = Render<ThrowingReleaseOwningView>().Instance;
+
+        // Act
+        var exception = Should.Throw<Exception>(() => ((IDisposable)view).Dispose());
+
+        // Assert
+        exception.ShouldBeSameAs(isReleaseThrowing ? failures.ReleaseFailure : failures.ScopeFailure);
+        failures.IsScopeDisposed.ShouldBeTrue();
+    }
+
+    /// <summary>
     /// Tests that disposing an owning View that was never initialized resolves no ViewModel.
     /// </summary>
     /// <param name="isAsync">Whether the View is disposed asynchronously.</param>
@@ -308,6 +350,105 @@ public partial class ViewModelReleaseTests : BunitContext
     /// </summary>
     private void AddMvvm()
         => Services.AddMvvm(configuration => configuration.RegisterViewModelsFromAssemblyContaining<BunitContext>());
+
+    /// <summary>
+    /// Registers the library and the services of <see cref="ThrowingReleaseOwningView"/>.
+    /// </summary>
+    /// <param name="isReleaseThrowing">Whether the ViewModel's deactivation throws.</param>
+    /// <param name="isScopeThrowing">Whether a scoped service throws when the scope disposes it.</param>
+    /// <returns>The failures that the services throw.</returns>
+    private ReleaseFailures AddThrowingReleaseServices(bool isReleaseThrowing, bool isScopeThrowing)
+    {
+        AddMvvm();
+        var failures = new ReleaseFailures { IsReleaseThrowing = isReleaseThrowing, IsScopeThrowing = isScopeThrowing };
+        Services.AddSingleton(failures);
+        Services.AddSingleton<IMessenger>(new StrongReferenceMessenger());
+        Services.AddScoped<ThrowingReleaseViewModel>();
+        Services.AddScoped<ThrowingScopedService>();
+        return failures;
+    }
+
+    /// <summary>
+    /// The failures that the services of <see cref="ThrowingReleaseOwningView"/> throw. Each one is thrown once, so that the
+    /// test context can dispose the View again at the end.
+    /// </summary>
+    public sealed class ReleaseFailures
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the ViewModel's deactivation throws.
+        /// </summary>
+        public bool IsReleaseThrowing { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the scoped service throws when it is disposed.
+        /// </summary>
+        public bool IsScopeThrowing { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the scope disposed the scoped service.
+        /// </summary>
+        public bool IsScopeDisposed { get; set; }
+
+        /// <summary>
+        /// Gets the exception that the ViewModel's deactivation throws.
+        /// </summary>
+        public InvalidOperationException ReleaseFailure { get; } = new("Deactivation failed");
+
+        /// <summary>
+        /// Gets the exception that the scoped service throws when it is disposed.
+        /// </summary>
+        public NotSupportedException ScopeFailure { get; } = new("Scope disposal failed");
+    }
+
+    /// <summary>
+    /// A recipient ViewModel whose deactivation can throw.
+    /// </summary>
+    /// <param name="messenger">The messenger.</param>
+    /// <param name="failures">The failures to throw.</param>
+    public sealed class ThrowingReleaseViewModel(IMessenger messenger, ReleaseFailures failures) : RecipientViewModelBase(messenger)
+    {
+        /// <inheritdoc/>
+        protected override void OnDeactivated()
+        {
+            base.OnDeactivated();
+            if (failures.IsReleaseThrowing)
+            {
+                failures.IsReleaseThrowing = false;
+                throw failures.ReleaseFailure;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A scoped service that can throw when the scope disposes it.
+    /// </summary>
+    /// <param name="failures">The failures to throw.</param>
+    public sealed class ThrowingScopedService(ReleaseFailures failures) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            failures.IsScopeDisposed = true;
+            if (failures.IsScopeThrowing)
+            {
+                failures.IsScopeThrowing = false;
+                throw failures.ScopeFailure;
+            }
+        }
+    }
+
+    /// <summary>
+    /// An owning View that resolves <see cref="ThrowingScopedService"/> from its scope.
+    /// </summary>
+    public sealed class ThrowingReleaseOwningView : MvvmOwningComponentBase<ThrowingReleaseViewModel>
+    {
+        /// <inheritdoc/>
+        protected override void OnInitialized()
+        {
+            base.OnInitialized();
+            ScopedServices.GetRequiredService<ThrowingScopedService>();
+        }
+    }
 
     /// <summary>
     /// A View that exposes its recipient ViewModel.

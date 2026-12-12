@@ -234,7 +234,9 @@ public abstract class MvvmOwningComponentBase<TViewModel> : OwningComponentBase,
     /// Disposes the component and releases unmanaged resources.
     /// </summary>
     /// <remarks>
-    /// The service scope is disposed even when the release of the View's subscriptions throws.
+    /// The service scope is disposed even when the release of the View's subscriptions throws. When one of the two steps
+    /// throws, this method rethrows that exception. When both steps throw, this method throws an
+    /// <see cref="AggregateException"/> that holds the two exceptions, in that order.
     /// </remarks>
     /// <param name="disposing">True if called from the public Dispose method; false if called from a finalizer.</param>
     protected override void Dispose(bool disposing)
@@ -251,10 +253,21 @@ public abstract class MvvmOwningComponentBase<TViewModel> : OwningComponentBase,
                 ReleaseViewModelSubscriptions();
             }
         }
-        finally
+        catch (Exception releaseException)
         {
-            base.Dispose(disposing);
+            try
+            {
+                base.Dispose(disposing);
+            }
+            catch (Exception scopeException)
+            {
+                throw new AggregateException(releaseException, scopeException);
+            }
+
+            throw;
         }
+
+        base.Dispose(disposing);
     }
 
     /// <summary>
