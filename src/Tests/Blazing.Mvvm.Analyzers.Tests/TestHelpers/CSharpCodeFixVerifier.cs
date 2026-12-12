@@ -19,7 +19,7 @@ public static class CSharpCodeFixVerifier<TAnalyzer, TCodeFix>
     {
         return new CSharpCodeFixTest<TAnalyzer, TCodeFix, DefaultVerifier>
         {
-            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net80,
+            ReferenceAssemblies = AnalyzerTestReferenceAssemblies.Net100,
             TestState =
             {
                 // Add Blazing.Mvvm type stubs to every test

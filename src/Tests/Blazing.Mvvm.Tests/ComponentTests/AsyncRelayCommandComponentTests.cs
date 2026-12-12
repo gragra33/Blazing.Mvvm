@@ -183,8 +183,10 @@ public class AsyncRelayCommandComponentTests : ComponentTestBase
         var viewModel = GetViewModel<AsyncCommandTestViewModel>();
 
         // Act
+        // The click starts the command and returns at its first await, so the command's task exists at once. Waiting for
+        // IsRunning instead could miss the running state when the command completes before the first check
         cut.Find("#load-data").Click();
-        cut.WaitForState(() => viewModel.LoadDataCommand.IsRunning);
+        var executionTask = viewModel.LoadDataCommand.ExecutionTask.ShouldNotBeNull();
 
         Action accessViewModel = () =>
         {
@@ -195,7 +197,8 @@ public class AsyncRelayCommandComponentTests : ComponentTestBase
 
         // Assert
         Should.NotThrow(accessViewModel, "ViewModel should be accessible while command is running");
-        await viewModel.LoadDataCommand.ExecutionTask.ShouldNotBeNull();
+        await executionTask;
+        viewModel.Result.ShouldBe("Data loaded");
     }
 
     /// <summary>

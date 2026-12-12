@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -6,6 +7,7 @@ namespace Blazing.Common;
 /// <summary>
 /// Provides extension methods for <see cref="IJSRuntime"/> and <see cref="IJSObjectReference"/> to simplify JavaScript interop in Blazor.
 /// </summary>
+[SuppressMessage("Usage", "BL0016:JS interop call is not guarded with a try/catch block", Justification = "These thin wrappers pass JS interop exceptions to the caller, which decides how to handle them.")]
 public static class IJSObjectReferenceExtensions
 {
     #region Methods

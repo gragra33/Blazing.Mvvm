@@ -17,7 +17,7 @@ public partial class MainPageViewModel : ViewModelBase
     /// Gets or sets the title of the main page.
     /// </summary>
     [ObservableProperty]
-    private string _title = "Blazing MVVM - MAUI Hybrid Sample";
+    public partial string Title { get; set; } = "Blazing MVVM - MAUI Hybrid Sample";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainPageViewModel"/> class.

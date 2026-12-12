@@ -25,7 +25,6 @@
     {
         await Task.Delay(100);
         _data = await TestService.GetDataAsync();
-        StateHasChanged();
     }
     
     // More logic suggesting ViewModel pattern

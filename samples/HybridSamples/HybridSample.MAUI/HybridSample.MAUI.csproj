@@ -4,8 +4,8 @@
     <!-- Enable Central Package Management to leverage conditional versioning -->
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
 
-    <TargetFrameworks>net9.0-android;net9.0-ios;net9.0-maccatalyst;net10.0-android;net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net9.0-windows10.0.19041.0;net10.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst;net11.0-android;net11.0-ios;net11.0-maccatalyst</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0;net11.0-windows10.0.19041.0</TargetFrameworks>
 
     <!-- Note for MacCatalyst:
          The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
@@ -18,6 +18,8 @@
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
     <EnableDefaultCssItems>false</EnableDefaultCssItems>
+    <!-- Compile the AppShell binding that sets Source. Without this, .NET 10 XamlC reports XC0025 -->
+    <MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
 
     <!-- Display name -->
     <ApplicationTitle>Blazing MVVM - MAUI Hybrid Sample</ApplicationTitle>
@@ -30,6 +32,8 @@
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
+    <!-- The .NET 11 Mac Catalyst SDK needs Mac Catalyst 17.0 or later -->
+    <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net11.0-maccatalyst'">17.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
@@ -42,8 +46,8 @@
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <!-- Ensure assemblies are stored, not compressed -->
     <AndroidUseAssemblyStore>false</AndroidUseAssemblyStore>
-    <!-- Enable AOT for better Android performance and prevent ANR -->
-    <RunAOTCompilation Condition="'$(Configuration)' == 'Release'">true</RunAOTCompilation>
+    <!-- Enable AOT for better Android performance and prevent ANR. .NET 10 only: from .NET 11 Android uses the CoreCLR runtime, which rejects RunAOTCompilation (XA1044) -->
+    <RunAOTCompilation Condition="'$(Configuration)' == 'Release' and $(TargetFramework.StartsWith('net10.0-'))">true</RunAOTCompilation>
     <!-- Increase timeout for app startup -->
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
   </PropertyGroup>
@@ -72,6 +76,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" />
     <PackageReference Include="Refit" />
+    <PackageReference Include="Refit.Reflection" />
   </ItemGroup>
 
   <ItemGroup>

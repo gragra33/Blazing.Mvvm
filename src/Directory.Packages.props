@@ -9,114 +9,98 @@
   <ItemGroup>
     <!-- Common packages - use latest compatible versions -->
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.303" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.91" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+    <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94" />
 
     <!-- Analyzer packages -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.6.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.11.0" />
+    <!-- Roslyn 5.0.0 ships with SDK 10.0.100; a newer version stops the analyzer from loading on earlier .NET 10 SDKs (CS9057) -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
 
     <!-- Entity Framework Core -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="9.0.0" />
-    
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
     <!-- ASP.NET Core packages with conditions -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="8.0.29" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="9.0.18" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.10" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    
+    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
     <!-- MAUI packages with proper conditions for multi-platform support -->
-    <!-- .NET 8.0 MAUI packages -->
-    <PackageVersion Include="Microsoft.Maui.Controls" Version="8.0.90" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="8.0.90" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="8.0.1" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    
-    <!-- .NET 9.0 MAUI packages -->
-    <PackageVersion Include="Microsoft.Maui.Controls" Version="9.0.10" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="9.0.10" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="9.0.18" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    
     <!-- .NET 10.0 MAUI packages -->
-    <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.0" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.0" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.10" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    
+    <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.130" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.130" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+
+    <!-- .NET 11.0 MAUI packages -->
+    <PackageVersion Include="Microsoft.Maui.Controls" Version="11.0.20" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.20" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
     <!-- WebAssembly packages with conditions -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="8.0.29" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="9.0.18" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.10" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="8.0.29" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="9.0.18" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.10" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="8.0.29" PrivateAssets="all" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="9.0.18" PrivateAssets="all" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.10" PrivateAssets="all" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    
-    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="8.0.34" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="9.0.23" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="10.0.15" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="8.0.29" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="9.0.18" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.10" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Authorization" Version="8.0.29" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Authorization" Version="9.0.18" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.10" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.Gateway" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
+    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
+    <PackageVersion Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.Authorization" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
     <!-- Tests -->
-    <PackageVersion Include="AngleSharp" Version="1.5.2" />
-    <PackageVersion Include="bunit.web.query" Version="2.7.2" />
-    <PackageVersion Include="bunit" Version="2.7.2" />
+    <PackageVersion Include="AngleSharp" Version="1.11.1" />
+    <PackageVersion Include="bunit.web.query" Version="2.15.2" />
+    <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
-    <PackageVersion Include="Moq.AutoMock" Version="4.0.2" />
-    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="Moq.AutoMock" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" Version="1.1.4" />
     <!-- Transitive through NuGet.Packaging in the Roslyn testing packages; pinned to a release without known vulnerabilities -->
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="9.0.23" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageVersion>
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <!-- HybridSamples packages - use latest compatible versions -->
-    <PackageVersion Include="Nito.AsyncEx.Coordination" Version="1.0.2" />
-    <PackageVersion Include="Refit" Version="7.2.22" />
-    <PackageVersion Include="Tmds.DBus.Protocol" Version="0.21.3" />
-    <PackageVersion Include="Markdig" Version="0.37.0" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="8.0.1" Condition="'$(TargetFramework)' == 'net8.0' or $(TargetFramework.StartsWith('net8.0-'))" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.18" Condition="$(TargetFramework.StartsWith('net9.0'))" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.10" Condition="$(TargetFramework.StartsWith('net10.0'))" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.10" />
-    
+    <PackageVersion Include="Nito.AsyncEx.Coordination" Version="5.1.2" />
+    <PackageVersion Include="Refit" Version="18.2.1" />
+    <PackageVersion Include="Refit.Reflection" Version="18.2.1" />
+    <PackageVersion Include="Markdig" Version="1.6.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0'))" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0'))" />
+
     <!-- Avalonia packages -->
-    <PackageVersion Include="Avalonia" Version="11.2.0" />
-    <PackageVersion Include="Avalonia.Desktop" Version="11.2.0" />
-    <PackageVersion Include="Avalonia.Diagnostics" Version="11.2.0" />
-    <PackageVersion Include="Avalonia.Markup.Xaml.Loader" Version="11.2.0" />
-    <PackageVersion Include="Avalonia.ReactiveUI" Version="11.2.0" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="11.2.0" />
-    <PackageVersion Include="Avalonia.Themes.Simple" Version="11.2.0" />
-    
+    <PackageVersion Include="Avalonia" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Markup.Xaml.Loader" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Themes.Simple" Version="12.2.1" />
+
     <!-- WebView packages for different target frameworks -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="8.0.10" Condition="'$(TargetFramework)' == 'net8.0-windows'" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="9.0.0" Condition="'$(TargetFramework)' == 'net9.0-windows'" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0-windows'" />
-    
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="8.0.10" Condition="'$(TargetFramework)' == 'net8.0-windows'" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="9.0.0" Condition="'$(TargetFramework)' == 'net9.0-windows'" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0-windows'" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="10.0.130" Condition="$(TargetFramework.StartsWith('net10.0-windows'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="11.0.20" Condition="$(TargetFramework.StartsWith('net11.0-windows'))" />
+
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.130" Condition="$(TargetFramework.StartsWith('net10.0-windows'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="11.0.20" Condition="$(TargetFramework.StartsWith('net11.0-windows'))" />
 
     <!-- WebView base package for RootComponentsCollection support -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView" Version="8.0.10" Condition="'$(TargetFramework)' == 'net8.0-windows'" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView" Version="9.0.0" Condition="'$(TargetFramework)' == 'net9.0-windows'" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0-windows'" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.16" Condition="$(TargetFramework.StartsWith('net10.0-windows'))" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView" Version="11.0.1" Condition="$(TargetFramework.StartsWith('net11.0-windows'))" />
   </ItemGroup>
 </Project>

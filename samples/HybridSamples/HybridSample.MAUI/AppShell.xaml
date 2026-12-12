@@ -25,7 +25,7 @@
     <Shell.FlyoutContent>
         <CollectionView SelectionMode="Single" 
                         SelectionChanged="OnMenuItemSelected"
-                        ItemsSource="{Binding Source={x:Reference AppShellRoot}, Path=MenuItems}">
+                        ItemsSource="{Binding Source={x:Reference AppShellRoot}, Path=MenuItems, x:DataType=local:AppShell}">
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="local:MenuItem">
                     <Grid Padding="15,10" BackgroundColor="Transparent">

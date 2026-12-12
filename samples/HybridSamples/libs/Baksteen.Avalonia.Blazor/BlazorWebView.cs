@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Platform;
 using Avalonia.Platform;
-using DynamicData;
 using Microsoft.AspNetCore.Components.WebView.WindowsForms;
 using Avalonia.Interactivity;
 
@@ -191,7 +190,11 @@ public class BlazorWebView : NativeControlHost
             };
 
             _blazorWebView.WebView.ZoomFactor = Math.Clamp(_zoomFactor, 0.1, 4.0);
-            _blazorWebView.RootComponents.AddRange(_rootComponents);
+            foreach (var rootComponent in _rootComponents)
+            {
+                _blazorWebView.RootComponents.Add(rootComponent);
+            }
+
             _destroyableBlazorWebViewHandle=new DestroyableBlazorWebViewHandle(this);
 
             return _destroyableBlazorWebViewHandle;

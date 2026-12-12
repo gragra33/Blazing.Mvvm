@@ -1,8 +1,7 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Runtime.ExceptionServices;
 using Blazing.Mvvm.ComponentModel;
 using Blazing.Mvvm.Components.TwoWayBinding;
-using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.AspNetCore.Components;
 
 namespace Blazing.Mvvm.Components;
@@ -272,13 +271,11 @@ public abstract class MvvmComponentBase<TViewModel> : ComponentBase, IView<TView
     /// <remarks>
     /// The request scope ends with the response in those modes, so the container can dispose a transient ViewModel without
     /// leaking it, and in the order its scoped dependencies need: the renderer is a scoped service created before them, so a
-    /// ViewModel the component owned would otherwise be disposed after them. Before .NET 9 the render mode is not exposed, so
-    /// the component owns its ViewModel in every mode.
+    /// ViewModel the component owned would otherwise be disposed after them.
     /// </remarks>
     /// <returns><see langword="true"/> if the renderer reports that it is not interactive; otherwise, <see langword="false"/>.</returns>
     private bool IsStaticRendering()
     {
-#if NET9_0_OR_GREATER
         try
         {
             return !RendererInfo.IsInteractive;
@@ -289,9 +286,6 @@ public abstract class MvvmComponentBase<TViewModel> : ComponentBase, IView<TView
             // derives from Exception directly. Such a renderer is treated as interactive, so the component keeps owning its ViewModel
             return false;
         }
-#else
-        return false;
-#endif
     }
 
     /// <summary>
@@ -329,11 +323,12 @@ public abstract class MvvmComponentBase<TViewModel> : ComponentBase, IView<TView
     {
         _subscribedViewModel = ViewModel;
         _subscribedViewModel.PropertyChanged += OnPropertyChanged;
+        ViewModelViews.Add(_subscribedViewModel);
         ViewModel.OnInitialized();
 
         // Automatically initialize two-way binding helper
         // It will detect and wire up EventCallback<T> parameters that follow the {PropertyName}Changed convention
-        _bindingHelper = new TwoWayBindingHelper<TViewModel>(this, ViewModel);
+        _bindingHelper = new TwoWayBindingHelper<TViewModel>(this, ViewModel, DispatchToRendererAsync);
         _bindingHelper.Initialize();
     }
 
@@ -421,22 +416,42 @@ public abstract class MvvmComponentBase<TViewModel> : ComponentBase, IView<TView
         // A ViewModel this component created is not tracked by the container, so nothing else will dispose it
         RunThenReleaseOwnedViewModel(() =>
         {
-            // The base class activates a ViewModel only after subscribing, so without a subscription it has nothing to undo and must not resolve one
-            if (_subscribedViewModel is { } subscribedViewModel)
+            try
             {
-                _subscribedViewModel = null;
-                subscribedViewModel.PropertyChanged -= OnPropertyChanged;
-                if (subscribedViewModel is ObservableRecipient observableRecipient)
+                // The base class activates a ViewModel only after subscribing, so without a subscription it has nothing to undo and must not resolve one
+                if (_subscribedViewModel is { } subscribedViewModel)
                 {
-                    observableRecipient.IsActive = false;
+                    _subscribedViewModel = null;
+                    subscribedViewModel.PropertyChanged -= OnPropertyChanged;
+                    ViewModelViews.Remove(subscribedViewModel);
                 }
             }
-
-            // Dispose two-way binding helper if it was initialized
-            _bindingHelper?.Dispose();
-            _bindingHelper = null;
+            finally
+            {
+                // Dispose two-way binding helper if it was initialized, also when the ViewModel's deactivation throws
+                _bindingHelper?.Dispose();
+                _bindingHelper = null;
+            }
         });
     }
+
+    /// <summary>
+    /// Runs two-way binding work on the renderer's dispatcher, and passes an exception to the renderer.
+    /// </summary>
+    /// <param name="work">The work to run.</param>
+    /// <returns>A <see cref="Task"/> that completes when the work has run.</returns>
+    private Task DispatchToRendererAsync(Func<Task> work)
+        => InvokeAsync(async () =>
+        {
+            try
+            {
+                await work();
+            }
+            catch (Exception exception)
+            {
+                await DispatchExceptionAsync(exception);
+            }
+        });
 
     /// <summary>
     /// Handles property change notifications from the ViewModel and triggers a UI update.

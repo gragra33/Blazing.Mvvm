@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using Blazing.Mvvm.Security.Wasm.Models.Auth;
 using Blazing.Mvvm.Security.Wasm.Services;
@@ -84,6 +85,7 @@ public class LocalAuthStateProvider(InMemoryAuthService authService, LocalStorag
     /// Persists authentication state to localStorage if RememberMe is set.
     /// </summary>
     /// <param name="loginRequest">The login request containing credentials and RememberMe flag.</param>
+    [SuppressMessage("Usage", "BL0013:Subscribe to AuthenticationStateChanged", Justification = "The provider reads its own state to raise AuthenticationStateChanged with it.")]
     public async Task LoginAsync(LoginRequest loginRequest)
     {
         var isSuccess = authService.Login(loginRequest);
@@ -113,6 +115,7 @@ public class LocalAuthStateProvider(InMemoryAuthService authService, LocalStorag
     /// <summary>
     /// Logs out the current user, clearing authentication state from memory and localStorage.
     /// </summary>
+    [SuppressMessage("Usage", "BL0013:Subscribe to AuthenticationStateChanged", Justification = "The provider reads its own state to raise AuthenticationStateChanged with it.")]
     public async Task LogoutAsync()
     {
         // Set flag to prevent localStorage restoration during logout

@@ -7,6 +7,7 @@ on:
       - develop
     paths:
       - ".github/workflows/**"
+      - "samples/**"
       - "src/**"
   pull_request:
     branches:
@@ -37,17 +38,16 @@ jobs:
       should_publish: ${{ steps.should_publish.outputs.value }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Restore
         run: dotnet restore ${{ env.solution_path }}
@@ -57,17 +57,17 @@ jobs:
 
       - name: Test
         run: |
-          dotnet test src/Tests/Blazing.Mvvm.Tests/Blazing.Mvvm.Tests.csproj \
+          dotnet test --project src/Tests/Blazing.Mvvm.Tests/Blazing.Mvvm.Tests.csproj \
             --no-build \
             --configuration ${{ env.configuration }} \
-            --logger "trx;LogFilePrefix=test-results"
-          dotnet test src/Tests/Blazing.Mvvm.Analyzers.Tests/Blazing.Mvvm.Analyzers.Tests.csproj \
+            --report-xunit-trx
+          dotnet test --project src/Tests/Blazing.Mvvm.Analyzers.Tests/Blazing.Mvvm.Analyzers.Tests.csproj \
             --no-build \
             --configuration ${{ env.configuration }} \
-            --logger "trx;LogFilePrefix=analyzer-test-results"
+            --report-xunit-trx
 
       - name: Upload test results
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
         with:
@@ -124,7 +124,7 @@ jobs:
             --output "${{ env.artifacts_dir }}"
 
       - name: Upload packages
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: steps.should_publish.outputs.value == 'true'
         with:
           name: packages-${{ steps.get_version.outputs.package_version }}
@@ -132,6 +132,143 @@ jobs:
             ${{ env.artifacts_dir }}/*.nupkg
             ${{ env.artifacts_dir }}/*.snupkg
           retention-days: 7
+
+  build-web-samples:
+    name: Build Web Samples
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Build
+        run: |
+          for solution in \
+            samples/Blazing.Mvvm.Sample.Server/Blazing.Mvvm.Sample.Server.slnx \
+            samples/Blazing.Mvvm.Sample.Wasm/Blazing.Mvvm.Sample.Wasm.slnx \
+            samples/Blazing.Mvvm.Sample.WebApp/Blazing.Mvvm.Sample.WebApp.slnx \
+            samples/Blazing.Mvvm.Security.Wasm/Blazing.Mvvm.Security.Wasm.slnx \
+            samples/Blazing.SubpathHosting.Server/Blazing.SubpathHosting.Server.slnx \
+            samples/Blazing.Mvvm.AnalyzerTest/Blazing.Mvvm.AnalyzerTest.slnx; do
+            dotnet build "$solution" --configuration ${{ env.configuration }}
+          done
+
+      - name: Check that the WebApp sample serves blazor.web.js
+        # A build does not show whether the app serves its framework scripts, so start the app on each framework
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+        run: |
+          project=samples/Blazing.Mvvm.Sample.WebApp/Blazing.Mvvm.Sample.WebApp/Blazing.Mvvm.Sample.WebApp.csproj
+          for framework in net10.0 net11.0; do
+            dotnet run --project "$project" --framework "$framework" --configuration ${{ env.configuration }} \
+              --no-build --no-launch-profile --urls http://localhost:5262 > "webapp-$framework.log" 2>&1 &
+            status=0
+            curl --silent --show-error --fail --retry 30 --retry-delay 2 --retry-all-errors \
+              --output /dev/null http://localhost:5262/_framework/blazor.web.js || status=$?
+            pkill -f Blazing.Mvvm.Sample.WebApp || true
+            wait || true
+            if [[ $status -ne 0 ]]; then
+              cat "webapp-$framework.log"
+              exit "$status"
+            fi
+          done
+
+  build-hybrid-samples:
+    name: Build Hybrid Samples
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      # Restore of a MAUI project needs the workloads of all its target frameworks, also iOS and Mac Catalyst
+      - name: Install MAUI workload
+        run: dotnet workload install maui
+
+      - name: Build WPF, WinForms and Avalonia samples
+        shell: pwsh
+        run: |
+          $projects = @(
+            'samples/HybridSamples/HybridSample.Wpf/HybridSample.Wpf.csproj'
+            'samples/HybridSamples/HybridSample.WinForms/HybridSample.WinForms.csproj'
+            'samples/HybridSamples/HybridSample.Avalonia/HybridSample.Avalonia.csproj'
+          )
+          foreach ($project in $projects) {
+            dotnet build $project --configuration ${{ env.configuration }}
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      # iOS and Mac Catalyst builds need a Mac, so build the MAUI samples for Windows and Android only (see build-apple-samples)
+      - name: Build MAUI samples
+        shell: pwsh
+        run: |
+          $projects = @(
+            'samples/HybridSamples/HybridSample.MAUI/HybridSample.MAUI.csproj'
+            'samples/Blazing.Mvvm.Sample.HybridMaui/Blazing.Mvvm.Sample.HybridMaui.csproj'
+          )
+          $frameworks = @(
+            'net10.0-windows10.0.19041.0'
+            'net11.0-windows10.0.19041.0'
+            'net10.0-android'
+            'net11.0-android'
+          )
+          foreach ($project in $projects) {
+            foreach ($framework in $frameworks) {
+              dotnet build $project --configuration ${{ env.configuration }} --framework $framework
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
+
+  # This job builds net11.0 only. Each iOS and Mac Catalyst workload pack accepts only one Xcode version (error E0191).
+  # With SDK 11, net10.0 needs Xcode 26.0. Only the macos-15 image has Xcode 26.0 with its iOS 26.0 simulator runtime.
+  # build-hybrid-samples builds net10.0 for Android and Windows.
+  build-apple-samples:
+    name: Build Apple Samples
+    runs-on: xcode-27
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select --switch /Applications/Xcode_27.2.app
+
+      - name: Install MAUI workload
+        run: dotnet workload install maui
+
+      # The iOS build is for a device with signing turned off, so it needs no signing identity
+      - name: Build MAUI samples for iOS and Mac Catalyst
+        run: |
+          for project in \
+            samples/HybridSamples/HybridSample.MAUI/HybridSample.MAUI.csproj \
+            samples/Blazing.Mvvm.Sample.HybridMaui/Blazing.Mvvm.Sample.HybridMaui.csproj; do
+            dotnet build "$project" --configuration ${{ env.configuration }} \
+              --framework net11.0-ios --runtime ios-arm64 -p:EnableCodeSigning=false
+            dotnet build "$project" --configuration ${{ env.configuration }} \
+              --framework net11.0-maccatalyst
+          done
 
   publish:
     name: Publish Packages and Release
@@ -145,12 +282,12 @@ jobs:
 
     steps:
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Download package artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: packages-${{ needs.build-test-package.outputs.package_version }}
           path: ${{ env.artifacts_dir }}
@@ -202,7 +339,7 @@ jobs:
     needs: build-test-package
     runs-on: ubuntu-latest
     env:
-      docfx_version: 2.78.5
+      docfx_version: 2.82.0
     permissions:
       contents: read
       pages: write
@@ -215,14 +352,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Install DocFX
         run: dotnet tool update -g docfx --version ${{ env.docfx_version }}
@@ -269,7 +406,7 @@ jobs:
       pull-requests: write
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Create or update master-to-develop sync PR
         env:

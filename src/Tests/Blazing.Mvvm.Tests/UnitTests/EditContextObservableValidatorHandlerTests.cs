@@ -31,7 +31,7 @@ public class EditContextObservableValidatorHandlerTests
     /// Tests that validation requests validate the model and update validation messages.
     /// </summary>
     [Fact]
-    public void GivenInstantiated_WhenValidationsRequested_ShouldValidateModel()
+    public async Task GivenInstantiated_WhenValidationsRequested_ShouldValidateModel()
     {
         // Arrange
         var contactInfo = new ContactInfo();
@@ -39,7 +39,7 @@ public class EditContextObservableValidatorHandlerTests
         var sut = new EditContextObservableValidatorHandler(editContext);
 
         // Act
-        editContext.Validate();
+        await ValidateAsync(editContext);
 
         // Assert
         editContext.GetValidationMessages().ShouldNotBeEmpty();
@@ -95,17 +95,49 @@ public class EditContextObservableValidatorHandlerTests
     /// Tests that disposing the handler unsubscribes from events and clears validation messages.
     /// </summary>
     [Fact]
-    public void GivenHandler_WhenDisposed_ShouldUnsubscribeFromEventsAndClearValidationMessages()
+    public async Task GivenHandler_WhenDisposed_ShouldUnsubscribeFromEventsAndClearValidationMessages()
     {
         var editContext = new EditContext(new ContactInfo());
         var sut = new EditContextObservableValidatorHandler(editContext);
-        editContext.Validate();
+        await ValidateAsync(editContext);
 
         // Act
         sut.Dispose();
-        editContext.Validate();
+        await ValidateAsync(editContext);
 
         // Assert
         editContext.GetValidationMessages().ShouldBeEmpty();
+    }
+
+#if NET11_0_OR_GREATER
+    /// <summary>
+    /// Tests that the asynchronous validation of ASP.NET Core 11 reaches the handler and reports the model's error messages.
+    /// </summary>
+    [Fact]
+    public async Task GivenInstantiated_WhenValidatedAsync_ShouldReportModelErrorMessages()
+    {
+        // Arrange
+        var editContext = new EditContext(new ContactInfo());
+        using var sut = new EditContextObservableValidatorHandler(editContext);
+
+        // Act
+        await editContext.ValidateAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        editContext.GetValidationMessages().ShouldBe(
+            ["The Name field is required.", "The Email field is required.", "The Phone Number field is required."],
+            ignoreOrder: true);
+    }
+#endif
+
+    // EditContext.Validate is obsolete from ASP.NET Core 11, and ValidateAsync does not exist before it
+    private static Task ValidateAsync(EditContext editContext)
+    {
+#if NET11_0_OR_GREATER
+        return editContext.ValidateAsync(TestContext.Current.CancellationToken);
+#else
+        editContext.Validate();
+        return Task.CompletedTask;
+#endif
     }
 }

@@ -116,7 +116,6 @@ public class FetchDataTests : ComponentTestBase
             </table>
             """;
 
-        var cutViewModel = GetViewModel<FetchDataViewModel>();
         var weatherServiceMock = GetMock<IWeatherService>();
         weatherServiceMock.Setup(x => x.GetForecastAsync(It.Is<CancellationToken>(x => x != default)))
             .ReturnsAsync([weatherForecast]);
@@ -126,6 +125,7 @@ public class FetchDataTests : ComponentTestBase
 
         // Assert
         cut.WaitForAssertion(() => cut.Find(TableSelector).MarkupMatches(expectedTableHtml));
+        var cutViewModel = GetViewModel<FetchDataViewModel>();
         cutViewModel.WeatherForecasts.ShouldNotBeNull()
             .ToArray()
             .ShouldBeEquivalentTo(new[] { weatherForecast });
@@ -166,15 +166,15 @@ public class FetchDataTests : ComponentTestBase
             </table>
             """;
 
-        var cutViewModel = GetViewModel<FetchDataViewModel>();
         var weatherServiceMock = GetMock<IWeatherService>();
-        _persistentComponentState.Persist<IEnumerable<WeatherForecast>>(nameof(cutViewModel.WeatherForecasts), [weatherForecast]);
+        _persistentComponentState.Persist<IEnumerable<WeatherForecast>>(nameof(FetchDataViewModel.WeatherForecasts), [weatherForecast]);
 
         // Act
         var cut = Render<FetchData>();
 
         // Assert
         cut.WaitForAssertion(() => cut.Find(TableSelector).MarkupMatches(expectedTableHtml));
+        var cutViewModel = GetViewModel<FetchDataViewModel>();
         cutViewModel.WeatherForecasts
             .ShouldNotBeNull().ToArray()
             .ShouldBeEquivalentTo(new[] { weatherForecast });
