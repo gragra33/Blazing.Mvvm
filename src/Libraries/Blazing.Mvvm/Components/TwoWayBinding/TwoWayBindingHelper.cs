@@ -188,7 +188,6 @@ public sealed class TwoWayBindingHelper<TViewModel> : IDisposable
         }
     }
 
-
     /// <summary>
     /// Releases all resources used by the <see cref="TwoWayBindingHelper{TViewModel}"/>.
     /// </summary>
