@@ -245,9 +245,11 @@ jobs:
         # The .NET 11 MAUI workload builds net10.0 with pack 26.0 (Xcode 26.0) and net11.0 with pack 27.2 (Xcode 27.2).
         # macos-latest has no Xcode 27, so the net11.0 builds run on the xcode-27 image.
         include:
+          # macos-latest has no iOS 26.0 simulator runtime, which actool needs also for a device build
           - framework: net10.0
             runner: macos-latest
             xcode: "26.0.1"
+            download-ios-runtime: true
           - framework: net11.0
             runner: xcode-27
             xcode: "27.2"
@@ -267,11 +269,14 @@ jobs:
       - name: Select Xcode ${{ matrix.xcode }}
         run: sudo xcode-select --switch "/Applications/Xcode_${{ matrix.xcode }}.app"
 
+      - name: Download the iOS simulator runtime for Xcode ${{ matrix.xcode }}
+        if: matrix.download-ios-runtime
+        run: xcodebuild -downloadPlatform iOS
+
       - name: Install MAUI workload
         run: dotnet workload install maui
 
-      # The iOS build is for a device with signing turned off. A simulator build needs a simulator runtime that matches the
-      # Xcode SDK, and the runner images do not always have it
+      # The iOS build is for a device with signing turned off, so it needs no signing identity
       - name: Build MAUI samples for iOS and Mac Catalyst
         run: |
           for project in \
